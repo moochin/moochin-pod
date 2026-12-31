@@ -77,6 +77,8 @@ class DialUi {
   void drawFull();
   void drawHome();
   void drawHomeCentre();
+  uint16_t homeHint(char* buf, size_t n) const;  // bottom line text; returns its colour
+  void updateHome(bool ringChanged);  // repaint only what changed (no flicker)
   void drawPodRing(int radius, int dotR, bool numbers);
   void drawIcon(DrillIcon icon, int cx, int cy, uint16_t colour);
   void drawCountdown();
@@ -85,7 +87,7 @@ class DialUi {
   void drawResults();
   void drawMenu();
   void drawConfirmOff();
-  void drawAutoOffWarn(uint32_t secondsLeft);
+  void drawAutoOffWarn(uint32_t secondsLeft, bool full = true);
   void drawPhoneQr();
   void drawGroups();
   void drawBeepChoice();
@@ -121,6 +123,8 @@ class DialUi {
   char hint_[32] = "";
   uint32_t hintUntil_ = 0;
   PodStatus shownStatus_[6] = {};
+  char shownHint_[40] = "";      // home screen bottom line as drawn
+  int shownHintW_ = 0;
   char playerName_[16] = "";
   uint8_t groupsEdit_ = 0;  // working copy while setting up left/right
   int8_t updatePct_ = -1;

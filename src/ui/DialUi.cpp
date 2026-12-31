@@ -22,6 +22,15 @@ const lgfx::IFont* const kLarge = &fonts::FreeSansBold18pt7b;
 const lgfx::IFont* const kHuge = &fonts::FreeSansBold24pt7b;
 
 uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) { return M5.Display.color565(r, g, b); }
+
+// Dot colour for a pod that isn't connected.
+uint16_t idleDotColour(PodStatus st) { return st == PodStatus::NotResponding ? TFT_MAROON : TFT_DARKGREY; }
+
+// False when the dot is drawn the same for both (e.g. searching / connecting).
+bool dotDiffers(PodStatus a, PodStatus b) {
+  const bool ca = a == PodStatus::Connected, cb = b == PodStatus::Connected;
+  return ca != cb || (!ca && idleDotColour(a) != idleDotColour(b));
+}
 }  // namespace
 
 // ------------------------------------------------------------------ public
@@ -47,16 +56,16 @@ void DialUi::loop(uint32_t now) {
   handleEngineEvents(now);
   handleAutoOff(now);
 
-  // Pod status changed: redraw the dots.
+  // Pod status changed: redraw the dots, if they look any different.
   bool podsChanged = false;
   for (uint8_t i = 0; i < pods_.maxPods() && i < 6; i++) {
     const PodStatus st = pods_.status(i);
     if (st != shownStatus_[i]) {
+      if (dotDiffers(st, shownStatus_[i])) podsChanged = true;
       shownStatus_[i] = st;
-      podsChanged = true;
     }
   }
-  if (podsChanged && (screen_ == Screen::Home || screen_ == Screen::Running || screen_ == Screen::Countdown))
+  if (podsChanged && (screen_ == Screen::Running || screen_ == Screen::Countdown))
     dirty_ = true;
 
   if (hintUntil_ && (int32_t)(now - hintUntil_) >= 0) {
@@ -72,9 +81,9 @@ void DialUi::loop(uint32_t now) {
 
   // Searching: refresh "heard N devices" now and then.
   static uint32_t lastSearchRefresh = 0;
-  if (screen_ == Screen::Home && pods_.connectedCount() == 0 && now - lastSearchRefresh > 2000) {
+  if (screen_ == Screen::Home && !dirty_ && (podsChanged || now - lastSearchRefresh > 2000)) {
     lastSearchRefresh = now;
-    dirty_ = true;
+    updateHome(podsChanged);
   }
 
   // PB flashing on the results screen.
@@ -466,7 +475,8 @@ void DialUi::handleAutoOff(uint32_t now) {
     if (left != lastWarnSecond_) {
       lastWarnSecond_ = left;
       if (left % 10 == 0 || left <= 3) board_.beep(1200, 80);
-      drawAutoOffWarn(left);
+      drawAutoOffWarn(left, dirty_);  // first time: whole screen, then just the number
+      dirty_ = false;
     }
   }
 }
@@ -525,8 +535,7 @@ void DialUi::drawPodRing(int radius, int dotR, bool numbers) {
     const int x = cx + (int)(radius * cosf(a)), y = cy + (int)(radius * sinf(a));
     const PodStatus st = pods_.status(i);
     const uint16_t col = st == PodStatus::Connected       ? podColour(i)
-                         : st == PodStatus::NotResponding ? (uint16_t)TFT_MAROON
-                                                          : (uint16_t)TFT_DARKGREY;
+                                                          : idleDotColour(st);
     d.fillCircle(x, y, dotR + 3, TFT_BLACK);
     d.fillCircle(x, y, dotR, col);
     if (engine_.litPod() == (int8_t)i) d.drawCircle(x, y, dotR + 2, TFT_WHITE);
@@ -617,22 +626,9 @@ void DialUi::drawHomeCentre() {
   d.drawString(buf, cx, cy + 38);
 
   // Bottom hint line
-  const uint8_t connected = pods_.connectedCount();
-  if (hint_[0]) {
-    d.setTextColor(TFT_ORANGE);
-    snprintf(buf, sizeof(buf), "%s", hint_);
-  } else if (connected == 0) {
-    d.setTextColor(TFT_ORANGE);
-    const uint16_t heard = hooks_.devicesHeard ? hooks_.devicesHeard() : 0;
-    if (heard)
-      snprintf(buf, sizeof(buf), "Finding pods (%u heard)", heard);
-    else
-      snprintf(buf, sizeof(buf), "Finding pods...");
-  } else {
-    d.setTextColor(TFT_GREEN);
-    snprintf(buf, sizeof(buf), "Press to start");
-  }
-  d.drawString(buf, cx, cy + 62);
+  d.setTextColor(homeHint(shownHint_, sizeof(shownHint_)));
+  shownHintW_ = d.textWidth(shownHint_);
+  d.drawString(shownHint_, cx, cy + 62);
 
   if (settings_.demoPods || (hooks_.phoneOn && hooks_.phoneOn())) {
     d.setFont(&fonts::Font0);
@@ -642,6 +638,54 @@ void DialUi::drawHomeCentre() {
              hooks_.phoneOn && hooks_.phoneOn() ? "Wi-Fi on" : "");
     d.drawString(buf, cx, cy + 80);
   }
+}
+
+uint16_t DialUi::homeHint(char* buf, size_t n) const {
+  if (hint_[0]) {
+    snprintf(buf, n, "%s", hint_);
+    return TFT_ORANGE;
+  }
+  if (pods_.connectedCount() == 0) {
+    const uint16_t heard = hooks_.devicesHeard ? hooks_.devicesHeard() : 0;
+    if (heard)
+      snprintf(buf, n, "Finding pods (%u heard)", heard);
+    else
+      snprintf(buf, n, "Finding pods...");
+    return TFT_ORANGE;
+  }
+  snprintf(buf, n, "Press to start");
+  return TFT_GREEN;
+}
+
+void DialUi::updateHome(bool ringChanged) {
+  char buf[sizeof(shownHint_)];
+  const uint16_t colour = homeHint(buf, sizeof(buf));
+  const bool textChanged = strcmp(buf, shownHint_) != 0;
+  if (!ringChanged && !textChanged) return;
+
+  M5GFX& d = board_.display();
+  const int cx = board_.width() / 2, y = board_.height() / 2 + 62;
+  d.startWrite();
+  d.setTextDatum(middle_center);
+  d.setFont(kSmall);
+  if (textChanged) {
+    // Overwrite the old text, padded to its width so nothing is left behind.
+    const int w = d.textWidth(buf);
+    d.setTextColor(colour, TFT_BLACK);
+    d.setTextPadding(w > shownHintW_ ? w : shownHintW_);
+    d.drawString(buf, cx, y);
+    d.setTextPadding(0);
+    shownHintW_ = w;
+    memcpy(shownHint_, buf, sizeof(shownHint_));
+  }
+  // Long text can touch the side dots: dots first, then text on top, as in
+  // drawHome().
+  drawPodRing(104, 11, true);
+  d.setTextDatum(middle_center);
+  d.setFont(kSmall);
+  d.setTextColor(colour);
+  d.drawString(buf, cx, y);
+  d.endWrite();
 }
 
 void DialUi::drawCountdown() {
@@ -866,21 +910,24 @@ void DialUi::drawConfirmOff() {
   d.endWrite();
 }
 
-void DialUi::drawAutoOffWarn(uint32_t secondsLeft) {
+void DialUi::drawAutoOffWarn(uint32_t secondsLeft, bool full) {
   M5GFX& d = board_.display();
   const int cx = board_.width() / 2, cy = board_.height() / 2;
   d.startWrite();
-  d.fillScreen(TFT_BLACK);
   d.setTextDatum(middle_center);
-  d.setFont(kSmall);
-  d.setTextColor(TFT_LIGHTGREY);
-  d.drawString("Switching off in", cx, cy - 46);
+  if (full) {
+    d.fillScreen(TFT_BLACK);
+    d.setFont(kSmall);
+    d.setTextColor(TFT_LIGHTGREY);
+    d.drawString("Switching off in", cx, cy - 46);
+    d.setTextColor(TFT_WHITE);
+    d.drawString("Press to keep it on", cx, cy + 46);
+  }
   d.setFont(&fonts::Font7);
-  d.setTextColor(TFT_ORANGE);
+  d.setTextColor(TFT_ORANGE, TFT_BLACK);
+  d.setTextPadding(100);  // covers the old number, without blanking the screen
   d.drawNumber(secondsLeft, cx, cy - 4);
-  d.setFont(kSmall);
-  d.setTextColor(TFT_WHITE);
-  d.drawString("Press to keep it on", cx, cy + 46);
+  d.setTextPadding(0);
   d.endWrite();
 }
 
