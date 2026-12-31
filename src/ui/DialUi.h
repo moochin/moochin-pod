@@ -103,6 +103,9 @@ class DialUi {
   void drawLastPodRunning();
   void updateLastPodRunning(uint32_t now, bool force);
   void drawLastPodResults();
+  void drawTackleRunning();
+  void updateTackleRunning(uint32_t now, bool force);
+  void drawTackleResults();
   void showGroupsOnPods();
   void endGroupSetup(bool save);
   void menuLabel(uint8_t item, char* label, size_t ln, char* value, size_t vn);

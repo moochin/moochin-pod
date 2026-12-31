@@ -127,6 +127,8 @@ input[type=file]{min-height:auto;padding:12px;border-style:dashed}
   <div class="seg" id="lengths"></div>
   <p class="hint" id="beepHint" hidden>Put two pods <b>20 m apart</b>. At each beep, run to the pod that lights.</p>
 
+  <p class="hint" id="tackleHint" hidden>Highest-numbered pod: the <b>start pod</b>. Put the others in an arc <b>2 m in front of the bag</b>, and the start pod 2 m behind them.</p>
+
   <button class="big go" id="startBtn">Start</button>
   <div id="beepStart" hidden>
     <button class="big go" id="beepTapBtn">Start: tap the pods</button>
@@ -285,6 +287,8 @@ const isBeep = () => st && st.drills[st.drill] && st.drills[st.drill].metric ===
 // Territory: "Red - Blue" with each side in its colour, and who's ahead.
 const versus = (red, blue) => `<span class="red">${red}</span><i class="v">v</i><span class="blue">${blue}</span>`;
 const winner = (red, blue) => red === blue ? 'Draw!' : red > blue ? 'Red wins!' : 'Blue wins!';
+const shoulders = (r) => stat(`<span class="blue">${r.leftHits ? secs1(r.leftMs) : '–'}</span>`, `left, ${r.leftHits} hits (s)`) +
+  stat(`<span class="red">${r.rightHits ? secs1(r.rightMs) : '–'}</span>`, `right, ${r.rightHits} hits (s)`);
 const secs1 = (ms) => (Math.floor(ms / 100) / 10).toFixed(1);
 const stat = (v, label, id) => `<div class="stat"><b${id ? ` id="${id}"` : ''}>${v}</b><span>${label}</span></div>`;
 
@@ -324,7 +328,9 @@ function renderHome() {
   $('lengths').innerHTML = st.secondsOptions.map((s) =>
     `<button class="${s === st.seconds ? 'sel' : ''}" data-sec="${s}">${s} s</button>`).join('');
   const beep = isBeep();
-  $('lengthsH').hidden = $('lengths').hidden = beep || lasted;
+  const tackle = st.drills[st.drill] && st.drills[st.drill].metric === 'tackle';
+  $('lengthsH').hidden = $('lengths').hidden = beep || lasted || tackle;
+  $('tackleHint').hidden = !tackle;
   $('beepHint').hidden = !beep;
   $('beepStart').hidden = !beep || connected < 2;
   const b = $('startBtn');
@@ -363,6 +369,16 @@ function renderRun() {
     $('beepRunStats').innerHTML = stat(r.podsLeft, r.podsLeft === 1 ? 'pod left' : 'pods left') +
       stat(secs1(r.limitMs), 'seconds to tap') + stat(r.hits, 'taps') + stat(fmt(r.lastMs), 'last (ms)');
     tickTimer();
+    return;
+  }
+  if (r.game === 'tackle') {
+    const side = r.side ? '<span class="red">right</span>' : '<span class="blue">left</span>';
+    $('runBar').classList.remove('reached');
+    $('runBar').style.width = (100 * (r.hits + r.misses) / (r.reps || 1)).toFixed(1) + '%';
+    $('runHits').textContent = r.hits;
+    $('runHitsLabel').innerHTML = {ready: `tap pod ${r.startPod} to start`, set: 'watch the pods', feet: 'quick feet',
+      call: side + ' shoulder', hit: `${side} shoulder, then tap pod ${r.startPod}`}[r.step] || 'hits';
+    $('beepRunStats').innerHTML = shoulders(r) + stat(fmt(r.feetMs), 'feet (ms a tap)') + stat(r.lastMs ? secs1(r.lastMs) : '–', 'last hit (s)');
     return;
   }
   if (r.beep) {
@@ -436,6 +452,12 @@ function renderRes() {
     $('beepResStats').innerHTML = stat(r.hits, 'taps') + stat(fmt(r.avgMs), 'average (ms)') + stat(fmt(r.bestMs), 'best (ms)');
     return;
   }
+  if (r.game === 'tackle') {
+    $('resHits').textContent = r.hits;
+    $('resHitsLabel').textContent = 'hits';
+    $('beepResStats').innerHTML = shoulders(r) + stat(fmt(r.feetMs), 'feet (ms a tap)') + stat(r.misses, 'too slow');
+    return;
+  }
   if (r.beep) {
     $('resName').textContent = 'Beep test' + (r.taps ? '' : ' (group)');
     $('resHits').textContent = `${r.level}.${r.shuttle}`;
@@ -491,6 +513,9 @@ function renderHist() {
     if (d.metric === 'territory')
       return `<div class="hrow"><div><b>${d.name}</b>${tags}<small>${s.time || 'no date'} · ${s.sec} s</small></div>` +
         `<div class="num"><b>${winner(s.hits, s.misses)}</b><small>Red ${s.hits} v ${s.misses} Blue</small></div></div>`;
+    if (d.metric === 'tackle')
+      return `<div class="hrow"><div><b>${d.name}</b>${tags}<small>${s.time || 'no date'} · feet ${fmt(s.feet)} ms</small></div>` +
+        `<div class="num"><b>${s.hits} hits</b><small>left ${s.left ? secs1(s.left) + ' s' : '–'} · right ${s.right ? secs1(s.right) + ' s' : '–'}</small></div></div>`;
     if (d.metric === 'lasted')
       return `<div class="hrow"><div><b>${d.name}</b>${tags}<small>${s.time || 'no date'}</small></div>` +
         `<div class="num"><b>${secs1(s.dur)} s</b><small>${s.hits} taps</small></div></div>`;
@@ -504,8 +529,8 @@ function renderHist() {
 function renderChart(sessions) {
   const d = st.drills[histDrill];
   const metric = d ? d.metric : 'avg';
-  const pts = sessions.filter((s) => s.drill === histDrill && !s.aborted && !s.demo && (metric !== 'avg' || s.avg))
-    .slice(0, 30).reverse().map((s) => metric === 'avg' ? s.avg : metric === 'lasted' ? s.dur / 1000 : s.hits);
+  const pts = sessions.filter((s) => s.drill === histDrill && !s.aborted && !s.demo && (metric !== 'avg' || s.avg) && (metric !== 'tackle' || s.feet))
+    .slice(0, 30).reverse().map((s) => metric === 'avg' ? s.avg : metric === 'tackle' ? s.feet : metric === 'lasted' ? s.dur / 1000 : s.hits);
   const svg = $('histChart');
   if (metric === 'territory') {
     svg.innerHTML = '';
@@ -533,6 +558,8 @@ function renderChart(sessions) {
     ? `Level reached, last ${pts.length}: ${beepScore(first)} → ${beepScore(last)}. Higher is better.`
     : metric === 'lasted'
     ? `Seconds lasted, last ${pts.length}: ${secs1(first * 1000)} → ${secs1(last * 1000)}. Higher is better.`
+    : metric === 'tackle'
+    ? `Fast feet (ms a tap), last ${pts.length}: ${first} → ${last}. Lower is better.`
     : metric === 'hits'
     ? `Hits per session, last ${pts.length}: ${first} → ${last}. Higher is better.`
     : `Average reaction (ms), last ${pts.length}: ${first} → ${last}. Lower is better.`;

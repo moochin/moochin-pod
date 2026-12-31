@@ -28,6 +28,11 @@ inline bool checkAndStore(uint8_t player, const DrillConfig& cfg, const DrillRes
       value = r.averageMs();
       beat = best == 0 || value < best;
     }
+  } else if (cfg.pb == PbMetric::FastestFeet) {
+    if (r.hits >= kMinHitsForAverage) {
+      value = r.feetAverageMs();
+      beat = best == 0 || value < best;
+    }
   } else {
     value = cfg.pb == PbMetric::LongestTime ? r.durationMs : r.hits;
     beat = value > best;

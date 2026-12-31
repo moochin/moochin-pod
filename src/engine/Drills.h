@@ -79,10 +79,22 @@ inline DrillConfig lastPod() {
   return c;
 }
 
-constexpr uint8_t kCount = 8;
+// Feet then hit: tap 2 or 3 pods, then tackle the bag with the shoulder the
+// last one calls. 12 reps, 6 a shoulder; 20 s to get back to the start pod.
+// The personal best is for the footwork, so nobody rushes the contact.
+inline DrillConfig feetThenHit() {
+  DrillConfig c{"tackle", "Feet then hit", DrillIcon::Tackle, 0, 12, 500, 1500, 20000,
+                PickMode::Random, Rgb{255, 255, 255}, PbMetric::FastestFeet};
+  c.mode = RoundMode::Tackle;
+  c.minPods = 3;
+  return c;
+}
+
+constexpr uint8_t kCount = 9;
 constexpr uint8_t kLeftRightIndex = 4;
 constexpr uint8_t kBeepTestIndex = 5;
 constexpr uint8_t kTerritoryIndex = 6;
+constexpr uint8_t kTackleIndex = 8;
 
 // Default split when no groups have been set: first half of the pods left.
 inline uint8_t defaultLeftMask(uint8_t pods) {
@@ -93,6 +105,7 @@ inline uint8_t defaultLeftMask(uint8_t pods) {
 
 inline DrillConfig byIndex(uint8_t i, uint32_t durationMs, uint8_t leftMask = 0x03, bool beepTaps = true) {
   switch (i % kCount) {
+    case 8: return feetThenHit();
     case 7: return lastPod();
     case 6: return territory(durationMs);
     case 5: return beepTest(beepTaps);
@@ -114,6 +127,7 @@ inline const char* description(uint8_t i) {
     case 5: return "20 m shuttles between two pods. Beat the beep; it gets faster every level.";
     case 6: return "Red v blue. Tap a pod to steal it. A point for every second you hold each pod.";
     case 7: return "Tap the flashing pod in time or it goes out for good. It gets faster. How long can you last?";
+    case 8: return "Quick feet, then tackle the bag. Last pod blue = left shoulder, red = right. Get up and tap the start pod.";
     default: return "Hit the pod that lights. Random gaps, never the same pod twice.";
   }
 }
@@ -132,6 +146,7 @@ inline const char* howTo(uint8_t i, uint8_t line) {
       {"Put 2 pods 20 m apart.", "Beat the beep to the", "lit pod. Amber: half", "time. Red: hurry up!"},
       {"Red v blue. Tap a pod", "to steal it. You score", "every second for", "each pod you hold."},
       {"All pods start lit.", "Tap the flashing one", "in time or it goes out.", "It keeps speeding up."},
+      {"Tap start, then each", "light. Last one blue:", "left shoulder, red:", "right. Hit, tap start."},
   };
   return text[i % kCount][line % kHowToLines];
 }

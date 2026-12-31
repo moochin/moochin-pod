@@ -18,7 +18,8 @@ const base = {
     { name: 'Left / right', desc: 'Blue = hit the left pod, yellow = hit the right pod.', metric: 'avg', decoys: true },
     { name: 'Beep test', desc: '20 m shuttles between two pods. Beat the beep; it gets faster every level.', metric: 'beep', minPods: 2, decoys: false },
     { name: 'Territory', desc: 'Red v blue. Tap a pod to steal it. A point for every second you hold each pod.', metric: 'territory', minPods: 2, decoys: false },
-    { name: 'Last pod standing', desc: 'Tap the flashing pod in time or it goes out for good. It gets faster. How long can you last?', metric: 'lasted', minPods: 2, decoys: false }],
+    { name: 'Last pod standing', desc: 'Tap the flashing pod in time or it goes out for good. It gets faster. How long can you last?', metric: 'lasted', minPods: 2, decoys: false },
+    { name: 'Feet then hit', desc: 'Quick feet, then tackle the bag. Last pod blue = left shoulder, red = right. Get up and tap the start pod.', metric: 'tackle', minPods: 3, decoys: false }],
   leftMask: 3,
   version: 'v1.0.0',
   settings: { sound: true, bright: 2, autoOff: 15, autoOffOptions: [5, 10, 15, 30, 0], pods: 4, demo: false },
@@ -42,6 +43,7 @@ const srv = http.createServer((req, res) => {
       avg: 420 + i * 9 + (i % 2) * 25, best: 280 + i * 3, aborted: i === 4, pb: i === 0, demo: i === 7 });
     sessions.unshift({ id: 43, time: '2026-11-28 17:20', player: 0, drill: 6, sec: 60, hits: 131, misses: 109, mistakes: 0, avg: 0, best: 0, dur: 60000, aborted: false, pb: false, demo: false });
     for (let i = 0; i < 2; i++) sessions.unshift({ id: 44 + i, time: `2026-11-28 17:3${i}`, player: 0, drill: 7, sec: 0, hits: 21 + i, misses: 4, mistakes: 0, avg: 900, best: 610, dur: 41250 + i * 6100, aborted: false, pb: i === 1, demo: false });
+    for (let i = 0; i < 2; i++) sessions.unshift({ id: 46 + i, time: `2026-11-28 17:4${i}`, player: 0, drill: 8, sec: 0, hits: 12 - i, misses: i, mistakes: 0, avg: 4600, best: 3900, dur: 300000, feet: 840 - i * 60, left: 4300, right: 4900, aborted: false, pb: i === 1, demo: false });
     return res.end(JSON.stringify({ sessions }));
   }
   if (req.url === '/api/status') {
@@ -133,6 +135,20 @@ srv.listen(0, async () => {
     await p.click('#historyBtn'); await p.waitForTimeout(400);
     await p.click('[data-hdrill="7"]'); await p.waitForTimeout(200); await shot('22-lastpod-history');
     await p.click('[data-hdrill="6"]'); await p.waitForTimeout(200);
+    await p.click('#histBack'); await p.waitForTimeout(200);
+    // Feet then hit: home, running, results, history
+    push({ ...base, drill: 8 }); await p.waitForTimeout(200); await shot('23-tackle-home');
+    if (await p.isVisible('#lengths')) errors.push('Feet then hit should have no length');
+    const sides = { leftHits: 4, rightHits: 3, leftMs: 4310, rightMs: 4920, feetMs: 812 };
+    push({ ...base, drill: 8, phase: 'running', run: { game: 'tackle', hits: 7, misses: 0, lastMs: 4480, avgMs: 4570, remainingMs: 0, durationMs: 0, lit: 3,
+      ...sides, step: 'hit', side: 1, startPod: 4, reps: 12 } });
+    await p.waitForTimeout(400); await shot('24-tackle-running');
+    push({ ...base, drill: 8, phase: 'finished', result: { game: 'tackle', hits: 7, misses: 1, ...sides, aborted: false, pb: true, pods: [] } });
+    await p.waitForTimeout(200); await shot('25-tackle-results');
+    if (await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) errors.push('Feet then hit too wide');
+    push({ ...base, drill: 8 }); await p.waitForTimeout(200);
+    await p.click('#historyBtn'); await p.waitForTimeout(400);
+    await p.click('[data-hdrill="8"]'); await p.waitForTimeout(200); await shot('26-tackle-history');
     await p.click('#histBack'); await p.waitForTimeout(200);
     push({ ...base }); await p.waitForTimeout(200);
     await p.click('#settingsBtn'); await p.waitForTimeout(200);
