@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "../pods/PodDriver.h"
+#include "BeepTest.h"
 #include "DrillConfig.h"
 
 enum class DrillPhase : uint8_t { Idle, Countdown, Running, Finished };
@@ -100,6 +101,9 @@ class DrillEngine {
   uint16_t beepRun() const { return beepRun_; }           // shuttles run (completed or not)
   uint32_t shuttleRemainingMs(uint32_t now) const;
   uint32_t shuttleDurationMs() const;
+  beeptest::Pace shuttlePace(uint32_t now) const {
+    return beeptest::paceFor(shuttleRemainingMs(now), shuttleDurationMs());
+  }
   bool shuttleReached() const { return beepTapped_; }
 
   // Territory and Last pod standing (see Games.cpp).
@@ -152,7 +156,8 @@ class DrillEngine {
   void beepStart(uint32_t at);
   void beepShuttleStart(uint32_t at);
   void beepTick(uint32_t now);
-  void beepTap(const PodTap& tap);
+  void beepPaint(uint32_t now);
+  void beepTap(const PodTap& tap, uint32_t now);
   void scoreHit(uint8_t pod, uint32_t ms);
   Rgb gameColour(uint8_t p) const;
   void paintGame();
@@ -202,6 +207,7 @@ class DrillEngine {
   uint16_t beepRun_ = 0;
   uint32_t shuttleStart_ = 0, shuttleEnd_ = 0;
   bool beepTapped_ = false;
+  uint8_t beepShown_ = 0;     // which colour step the lit pod is showing
   uint8_t beepWarnings_ = 0;  // in a row
 
   // Territory / Last pod standing state.

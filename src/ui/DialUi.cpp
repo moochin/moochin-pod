@@ -1295,13 +1295,17 @@ void DialUi::updateBeepRunning(uint32_t now, bool force) {
   const int cx = board_.width() / 2, cy = board_.height() / 2;
   d.startWrite();
 
-  // Ring: this shuttle's time. Fills up as the beep gets closer; green once
-  // the pod has been tapped.
+  // Ring: this shuttle's time. Fills up as the beep gets closer, in the same
+  // colours as the pod: blue, amber, red; green once it has been tapped.
   const uint32_t dur = engine_.shuttleDurationMs();
   if (dur) {
     const float frac = 1.0f - (float)engine_.shuttleRemainingMs(now) / (float)dur;
     const float split = -90.0f + 360.0f * frac;
-    const uint16_t col = engine_.shuttleReached() ? (uint16_t)TFT_GREEN : rgb(0, 160, 255);
+    const beeptest::Pace pace = engine_.shuttlePace(now);
+    const uint16_t col = engine_.shuttleReached()          ? (uint16_t)TFT_GREEN
+                         : pace == beeptest::Pace::Sprint  ? rgb(255, 0, 0)
+                         : pace == beeptest::Pace::Hurry   ? rgb(255, 140, 0)
+                                                           : rgb(0, 160, 255);
     if (split > -90.0f) d.fillArc(cx, cy, 110, 119, -90.0f, split, col);
     if (split < 270.0f) d.fillArc(cx, cy, 110, 119, split, 270.0f, (uint16_t)0x2104);
   }

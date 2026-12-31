@@ -2,8 +2,6 @@
 
 #include <new>
 
-#include "BeepTest.h"
-
 namespace {
 bool due(uint32_t now, uint32_t at) { return (int32_t)(now - at) >= 0; }
 constexpr Rgb kOff{0, 0, 0};
@@ -105,7 +103,7 @@ void DrillEngine::tick(uint32_t now) {
 void DrillEngine::onTap(const PodTap& tap, uint32_t now) {
   if (phase_ != DrillPhase::Running) return;
   if (cfg_.mode == RoundMode::BeepTest) {
-    beepTap(tap);
+    beepTap(tap, now);
     return;
   }
   if (isGame()) {
@@ -346,6 +344,8 @@ void DrillEngine::emit(DrillEventType t, uint8_t slot, uint32_t ms, uint8_t n) {
 //
 // Shuttle n runs to pod beepEnds_[beepDest_], which is lit for the whole
 // shuttle; at the beep the next shuttle starts and the other pod lights.
+// Its colour shows the time left: blue, then amber from halfway, then
+// flashing red for the last quarter.
 // Tap mode: tapping the lit pod before the beep is a successful shuttle
 // (the pod turns green). Not making it is a warning; two in a row ends the
 // test. Group mode: every shuttle counts until someone presses Stop.
@@ -353,6 +353,11 @@ void DrillEngine::emit(DrillEventType t, uint8_t slot, uint32_t ms, uint8_t n) {
 
 namespace {
 constexpr Rgb kShuttleColour{0, 160, 255};  // the pod to run to
+constexpr Rgb kHurryColour{255, 100, 0};    // half the time gone
+constexpr Rgb kSprintColourA{255, 0, 0};    // last quarter: flashes between
+constexpr Rgb kSprintColourB{40, 0, 0};     // these. Never fully off, or a tap
+                                            // then would count as "while off".
+constexpr uint32_t kSprintFlashMs = 150;
 constexpr Rgb kMadeItColour{0, 255, 0};     // tapped in time
 }  // namespace
 
@@ -382,6 +387,7 @@ void DrillEngine::beepShuttleStart(uint32_t at) {
   shuttleStart_ = at;
   shuttleEnd_ = at + beeptest::shuttleMs(beepLevel_);
   beepTapped_ = false;
+  beepShown_ = 0;
   // A pod that has dropped out just stays dark; the beeps carry on, and in
   // tap mode that shuttle is credited (it can't be tapped, not his fault).
   if (dest >= 0 && pods_.setColour(dest, kShuttleColour, false)) {
@@ -395,7 +401,10 @@ void DrillEngine::beepShuttleStart(uint32_t at) {
 }
 
 void DrillEngine::beepTick(uint32_t now) {
-  if (!due(now, shuttleEnd_)) return;
+  if (!due(now, shuttleEnd_)) {
+    beepPaint(now);
+    return;
+  }
   const uint32_t beepAt = shuttleEnd_;  // chain from the schedule, not `now`: no drift
   const int8_t dest = beepEnds_[beepDest_];
   beepRun_++;
@@ -427,12 +436,36 @@ void DrillEngine::beepTick(uint32_t now) {
   beepShuttleStart(beepAt);
 }
 
-void DrillEngine::beepTap(const PodTap& tap) {
+// Moves the lit pod on to the colour for the time left. Only writes when the
+// colour changes, and tries again next tick if a write failed.
+void DrillEngine::beepPaint(uint32_t now) {
+  if (target_ < 0 || beepTapped_) return;
+  uint8_t show = 0;
+  Rgb c = kShuttleColour;
+  switch (shuttlePace(now)) {
+    case beeptest::Pace::Early: break;
+    case beeptest::Pace::Hurry:
+      show = 1;
+      c = kHurryColour;
+      break;
+    case beeptest::Pace::Sprint: {
+      const uint32_t in = now - (shuttleEnd_ - shuttleDurationMs() / 4);
+      const bool dim = (in / kSprintFlashMs) & 1;
+      show = dim ? 3 : 2;
+      c = dim ? kSprintColourB : kSprintColourA;
+      break;
+    }
+  }
+  if (show != beepShown_ && pods_.setColour(target_, c, false)) beepShown_ = show;
+}
+
+void DrillEngine::beepTap(const PodTap& tap, uint32_t now) {
   if (!cfg_.beepTaps || beepTapped_ || tap.kind == TapKind::WhileOff) return;
   if (target_ < 0 || tap.slot != (uint8_t)target_) return;
   beepTapped_ = true;
   pods_.setColour(target_, kMadeItColour, false);
-  const uint32_t ms = tap.podMs;
+  // Hub-measured: changing the colour may restart the pod's own timer.
+  const uint32_t ms = now - shuttleStart_;
   lastHitMs_ = ms;
   if (tap.slot < DrillResult::kMaxPods) result_.podHits[tap.slot]++;
   logShot(tap.slot, Shot::Hit, ms);
