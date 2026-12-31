@@ -34,6 +34,10 @@ void DrillEngine::stop(uint32_t now) {
   // counts as a finished test. Stopping during the countdown is aborting.
   if (phase_ == DrillPhase::Running && cfg_.mode == RoundMode::BeepTest)
     finish(now, false);
+  // Feet then hit: stopping when technique slips is the right thing to do,
+  // so what's been done counts.
+  else if (phase_ == DrillPhase::Running && isTackle() && result_.hits)
+    finish(now, false);
   else if (phase_ == DrillPhase::Countdown || phase_ == DrillPhase::Running)
     finish(now, true);
 }
@@ -58,6 +62,10 @@ void DrillEngine::tick(uint32_t now) {
       }
       if (isGame()) {
         gameTick(now);
+        break;
+      }
+      if (isTackle()) {
+        tackleTick(now);
         break;
       }
       if (cfg_.durationMs && due(now, endsAt_)) {
@@ -100,6 +108,10 @@ void DrillEngine::onTap(const PodTap& tap, uint32_t now) {
   }
   if (isGame()) {
     gameTap(tap, now);
+    return;
+  }
+  if (isTackle()) {
+    tackleTap(tap, now);
     return;
   }
   const uint8_t p = tap.slot;
@@ -183,6 +195,10 @@ void DrillEngine::beginRunning(uint32_t now) {
     gameStart(now);
     return;
   }
+  if (isTackle()) {
+    tackleStart(now);
+    return;
+  }
   startRound(now);  // first light straight after "GO"
 }
 
@@ -207,7 +223,8 @@ void DrillEngine::startRound(uint32_t now) {
     case RoundMode::LeftRight: ok = roundLeftRight(); break;
     case RoundMode::BeepTest:  // these run on their own schedule
     case RoundMode::Territory:
-    case RoundMode::LastPod: break;
+    case RoundMode::LastPod:
+    case RoundMode::Tackle: break;
   }
   if (!ok) {
     endRound();

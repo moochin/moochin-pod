@@ -162,7 +162,7 @@ void DialUi::handleInput(uint32_t now) {
         menuSel_ = kBack;
         go(Screen::Menu);
       } else if (turn) {
-        uint8_t pages = engine_.isBeepTest() || engine_.isGame() ? 1 : 1 + pods_.maxPods();
+        uint8_t pages = engine_.isBeepTest() || engine_.isGame() || engine_.isTackle() ? 1 : 1 + pods_.maxPods();
         resultsPage_ = (uint8_t)((resultsPage_ + pages + (turn % pages)) % pages);
         board_.beep(3000, 8);
         dirty_ = true;
@@ -325,6 +325,7 @@ void DialUi::handleEngineEvents(uint32_t now) {
         ESP_LOGI(TAG, "hit pod %u %lu ms", ev.slot + 1, (unsigned long)ev.ms);
         if (engine_.isTerritory()) board_.beep(ev.n == 0 ? 900 : 1700, 90);  // low = red's, high = blue's
         if (engine_.isLastPod()) board_.beep(2000, 40);
+        if (engine_.isTackle()) board_.play({{1200, 80}, {1800, 120}});
         updateRunning(now, true);
         break;
       case DrillEventType::Miss:
@@ -638,6 +639,11 @@ void DialUi::drawIcon(DrillIcon icon, int cx, int cy, uint16_t c) {
           d.drawCircle(x, cy, 8, TFT_DARKGREY);
       }
       break;
+    case DrillIcon::Tackle:  // the bag, and a shoulder each side
+      d.fillRoundRect(cx - 8, cy - 20, 16, 40, 6, c);
+      d.fillTriangle(cx - 14, cy, cx - 30, cy - 12, cx - 30, cy + 12, rgb(40, 110, 255));
+      d.fillTriangle(cx + 14, cy, cx + 30, cy - 12, cx + 30, cy + 12, rgb(255, 40, 40));
+      break;
     case DrillIcon::BeepTest:
       d.fillCircle(cx - 24, cy, 8, c);
       d.fillCircle(cx + 24, cy, 8, c);
@@ -680,7 +686,7 @@ void DialUi::drawHomeCentre() {
 
   drawIcon(cfg.icon, cx, cy - 30, rgb(cfg.colour.r, cfg.colour.g, cfg.colour.b));
 
-  d.setFont(kLarge);
+  d.setFont(cfg.mode == RoundMode::Tackle ? kMedium : kLarge);  // too wide in the large font
   d.setTextColor(TFT_WHITE);
   d.drawString(cfg.mode == RoundMode::LastPod ? "Last pod" : cfg.name, cx, cy + 12);  // the full name is too wide
 
@@ -690,6 +696,8 @@ void DialUi::drawHomeCentre() {
     snprintf(buf, sizeof(buf), "2 pods, 20 m apart");
   else if (cfg.mode == RoundMode::LastPod)
     snprintf(buf, sizeof(buf), "Keep them all lit");
+  else if (cfg.mode == RoundMode::Tackle)
+    snprintf(buf, sizeof(buf), "%u hits on the bag", cfg.reps);
   else
     snprintf(buf, sizeof(buf), "%u seconds", (unsigned)(cfg.durationMs / 1000));
   d.drawString(buf, cx, cy + 38);
@@ -788,6 +796,10 @@ void DialUi::drawRunning() {
     drawLastPodRunning();
     return;
   }
+  if (engine_.isTackle()) {
+    drawTackleRunning();
+    return;
+  }
   M5GFX& d = board_.display();
   const int cx = board_.width() / 2, cy = board_.height() / 2;
   d.startWrite();
@@ -814,6 +826,10 @@ void DialUi::updateRunning(uint32_t now, bool force) {
   }
   if (engine_.isLastPod()) {
     updateLastPodRunning(now, force);
+    return;
+  }
+  if (engine_.isTackle()) {
+    updateTackleRunning(now, force);
     return;
   }
   M5GFX& d = board_.display();
@@ -880,6 +896,10 @@ void DialUi::drawResults() {
   }
   if (engine_.isLastPod()) {
     drawLastPodResults();
+    return;
+  }
+  if (engine_.isTackle()) {
+    drawTackleResults();
     return;
   }
   M5GFX& d = board_.display();
@@ -1618,6 +1638,134 @@ void DialUi::drawLastPodResults() {
   if (r.hits) {
     snprintf(buf, sizeof(buf), "avg %lu  best %lu ms", (unsigned long)r.averageMs(), (unsigned long)r.bestMs);
     d.drawString(buf, cx, cy + 60);
+  }
+  d.setFont(&fonts::Font0);
+  d.setTextColor(TFT_DARKGREY);
+  d.drawString("press: done", cx, cy + 90);
+  d.endWrite();
+  pbBlinkAt_ = 0;
+}
+
+// ------------------------------------------------------------------ feet then hit
+
+namespace {
+// "4.2 s", or "-" when there's nothing to show.
+void secondsText(char* buf, size_t n, uint32_t ms) {
+  if (ms)
+    snprintf(buf, n, "%lu.%lu s", (unsigned long)(ms / 1000), (unsigned long)(ms % 1000 / 100));
+  else
+    snprintf(buf, n, "-");
+}
+}  // namespace
+
+void DialUi::drawTackleRunning() {
+  M5GFX& d = board_.display();
+  d.startWrite();
+  d.fillScreen(TFT_BLACK);
+  d.endWrite();
+  updateRunning(millis(), true);
+}
+
+void DialUi::updateTackleRunning(uint32_t now, bool force) {
+  using Step = DrillEngine::TackleStep;
+  static Step shownStep = Step::Ready;
+  static int8_t shownLit = -2;
+  const Step step = engine_.tackleStep();
+  if (!force && step == shownStep && engine_.litPod() == shownLit) return;
+  shownStep = step;
+  shownLit = engine_.litPod();
+
+  M5GFX& d = board_.display();
+  const int cx = board_.width() / 2, cy = board_.height() / 2;
+  const DrillResult& r = engine_.result();
+  const bool left = engine_.tackleSide() == 0;
+  char buf[32], secs[16];
+  d.startWrite();
+  drawPodRing(104, 7, false);
+  d.setTextDatum(middle_center);
+
+  d.setFont(kSmall);
+  d.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+  d.setTextPadding(120);
+  snprintf(buf, sizeof(buf), "Hit %u of %u", r.hits + r.misses + 1, engine_.config().reps);
+  d.drawString(buf, cx, cy - 58);
+
+  // What to do now.
+  const char* big = "Feet!";
+  const char* small = "tap the lit pod";
+  uint16_t col = TFT_WHITE;
+  if (step == Step::Ready) {
+    snprintf(buf, sizeof(buf), "tap pod %d to start", engine_.startPod() + 1);
+    big = "Ready?";
+    small = buf;
+  } else if (step == Step::Set) {
+    big = "Set...";
+    small = "watch the pods";
+  } else if (step == Step::Call || step == Step::Hit) {
+    big = left ? "LEFT" : "RIGHT";
+    col = left ? blueText() : redText();
+    if (step == Step::Hit) {
+      snprintf(buf, sizeof(buf), "hit, then tap pod %d", engine_.startPod() + 1);
+      small = buf;
+    }
+  }
+  d.setFont(kLarge);
+  d.setTextColor(col, TFT_BLACK);
+  d.setTextPadding(160);
+  d.drawString(big, cx, cy - 20);
+  d.setFont(kSmall);
+  d.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+  d.setTextPadding(180);
+  d.drawString(small, cx, cy + 14);
+
+  d.setTextColor(TFT_CYAN, TFT_BLACK);
+  d.setTextPadding(140);
+  secondsText(secs, sizeof(secs), engine_.lastHitMs());
+  snprintf(buf, sizeof(buf), "last %s", secs);
+  d.drawString(engine_.lastHitMs() ? buf : "", cx, cy + 50);
+  d.setTextPadding(0);
+  d.endWrite();
+}
+
+void DialUi::drawTackleResults() {
+  M5GFX& d = board_.display();
+  const int cx = board_.width() / 2, cy = board_.height() / 2;
+  const DrillResult& r = engine_.result();
+  char buf[40];
+  d.startWrite();
+  d.fillScreen(TFT_BLACK);
+  d.setTextDatum(middle_center);
+  d.setFont(kSmall);
+  d.setTextColor(TFT_LIGHTGREY);
+  snprintf(buf, sizeof(buf), "%s", r.aborted ? "Stopped" : "Feet then hit");
+  d.drawString(buf, cx, cy - 72);
+
+  d.setFont(kMedium);
+  d.setTextColor(TFT_WHITE);
+  snprintf(buf, sizeof(buf), "%u hits", r.hits);
+  d.drawString(buf, cx, cy - 44);
+
+  // Each shoulder: average time from the call to back at the start pod.
+  for (uint8_t side = 0; side < 2; side++) {
+    const int x = side ? cx + 50 : cx - 50;
+    d.setTextColor(side ? redText() : blueText());
+    d.setFont(kSmall);
+    d.drawString(side ? "Right" : "Left", x, cy - 14);
+    d.setFont(kMedium);
+    secondsText(buf, sizeof(buf), r.podAverageMs(side));
+    d.drawString(buf, x, cy + 10);
+  }
+
+  d.setFont(kSmall);
+  d.setTextColor(TFT_CYAN);
+  if (r.feetTaps) {
+    snprintf(buf, sizeof(buf), "feet %lu ms a tap", (unsigned long)r.feetAverageMs());
+    d.drawString(buf, cx, cy + 42);
+  }
+  if (r.misses) {
+    d.setTextColor(TFT_ORANGE);
+    snprintf(buf, sizeof(buf), "%u too slow", r.misses);
+    d.drawString(buf, cx, cy + 66);
   }
   d.setFont(&fonts::Font0);
   d.setTextColor(TFT_DARKGREY);
