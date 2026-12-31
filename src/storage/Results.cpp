@@ -20,6 +20,7 @@ struct Summary {
   When when;
   uint8_t player, drill, seconds, flags;  // flags: 1 aborted, 2 pb, 4 demo
   uint16_t hits, misses, mistakes, avgMs, bestMs;
+  uint32_t durMs;
 };
 
 Summary index_[kTrimAt];
@@ -63,7 +64,7 @@ When parseWhen(const char* s) {
 bool parseSummary(const String& line, Summary& s) {
   JsonDocument filter;
   for (const char* k : {"id", "time", "player", "drill", "sec", "aborted", "pb", "demo", "hits", "misses",
-                        "mistakes", "avg", "best"})
+                        "mistakes", "avg", "best", "durMs"})
     filter[k] = true;
   JsonDocument doc;
   if (deserializeJson(doc, line, DeserializationOption::Filter(filter))) return false;
@@ -78,6 +79,7 @@ bool parseSummary(const String& line, Summary& s) {
   s.mistakes = doc["mistakes"] | 0;
   s.avgMs = doc["avg"] | 0;
   s.bestMs = doc["best"] | 0;
+  s.durMs = doc["durMs"] | 0;
   return s.id != 0;
 }
 
@@ -196,6 +198,7 @@ bool save(const SessionInfo& info, const DrillConfig& cfg, const DrillResult& r)
   s.mistakes = r.mistakes;
   s.avgMs = (uint16_t)r.averageMs();
   s.bestMs = (uint16_t)r.bestMs;
+  s.durMs = r.durationMs;
   // The file now has count_ + 1 lines; keep the index in step, then trim
   // both together once there are kTrimAt.
   index_[count_++] = s;
@@ -227,16 +230,16 @@ void historyJson(String& out, int player, uint16_t max) {
   if (mutex_) {
     Lock lock;
     uint16_t n = 0;
-    char when[20], buf[200];
+    char when[20], buf[260];
     for (int i = (int)count_ - 1; i >= 0 && n < max; i--) {
       const Summary& s = index_[i];
       if (player >= 0 && s.player != player) continue;
       formatWhen(s.when, when, sizeof(when));
       snprintf(buf, sizeof(buf),
                "%s{\"id\":%lu,\"time\":\"%s\",\"player\":%u,\"drill\":%u,\"sec\":%u,\"hits\":%u,\"misses\":%u,"
-               "\"mistakes\":%u,\"avg\":%u,\"best\":%u,\"aborted\":%s,\"pb\":%s,\"demo\":%s}",
+               "\"mistakes\":%u,\"avg\":%u,\"best\":%u,\"dur\":%lu,\"aborted\":%s,\"pb\":%s,\"demo\":%s}",
                n ? "," : "", (unsigned long)s.id, when, s.player, s.drill, s.seconds, s.hits, s.misses, s.mistakes,
-               s.avgMs, s.bestMs, s.flags & 1 ? "true" : "false", s.flags & 2 ? "true" : "false",
+               s.avgMs, s.bestMs, (unsigned long)s.durMs, s.flags & 1 ? "true" : "false", s.flags & 2 ? "true" : "false",
                s.flags & 4 ? "true" : "false");
       out += buf;
       n++;
@@ -252,7 +255,7 @@ bool exportCsv(const char* path, int player) {
   File out = LittleFS.open(path, "w");
   if (!out) return false;
   out.print("date,player,drill,seconds,hits,missed,wrong_pod,average_ms,best_ms,slowest_ms,personal_best,"
-            "stopped_early,demo,reaction_times_ms,rounds\n");
+            "stopped_early,demo,reaction_times_ms,rounds,lasted_s,red_points,blue_points\n");
   if (in) {
     while (in.available()) {
       String l = in.readStringUntil('\n');
@@ -260,13 +263,15 @@ bool exportCsv(const char* path, int player) {
       JsonDocument doc;
       if (deserializeJson(doc, l)) continue;
       if (player >= 0 && (doc["player"] | -1) != player) continue;
+      // Territory keeps the two teams' points in hits and misses.
+      const bool territory = !strcmp(doc["drill"] | "", "territory");
       csvQuoted(out, doc["time"] | "");
       out.print(',');
       csvQuoted(out, doc["name"] | "");
       out.print(',');
       csvQuoted(out, doc["drillName"] | "");
-      out.printf(",%u,%u,%u,%u,%lu,%lu,%lu,%s,%s,%s,", (unsigned)(doc["sec"] | 0), (unsigned)(doc["hits"] | 0),
-                 (unsigned)(doc["misses"] | 0), (unsigned)(doc["mistakes"] | 0), (unsigned long)(doc["avg"] | 0),
+      out.printf(",%u,%u,%u,%u,%lu,%lu,%lu,%s,%s,%s,", (unsigned)(doc["sec"] | 0), territory ? 0u : (unsigned)(doc["hits"] | 0),
+                 territory ? 0u : (unsigned)(doc["misses"] | 0), (unsigned)(doc["mistakes"] | 0), (unsigned long)(doc["avg"] | 0),
                  (unsigned long)(doc["best"] | 0), (unsigned long)(doc["worst"] | 0),
                  doc["pb"] | false ? "yes" : "no", doc["aborted"] | false ? "yes" : "no",
                  doc["demo"] | false ? "yes" : "no");
@@ -275,12 +280,17 @@ bool exportCsv(const char* path, int player) {
       out.print('"');
       bool first = true;
       shotfmt::parse(shots, [&](unsigned, char kind, unsigned ms) {
-        if (kind != 'h') return;
+        if (kind != 'h' || territory) return;  // Territory logs how long pods were held
         out.printf("%s%u", first ? "" : ";", ms);
         first = false;
       });
       out.print("\",");
       csvQuoted(out, shots);
+      out.printf(",%.1f,", (doc["durMs"] | 0) / 1000.0);
+      if (territory)
+        out.printf("%u,%u", (unsigned)(doc["hits"] | 0), (unsigned)(doc["misses"] | 0));
+      else
+        out.print(',');
       out.print('\n');
     }
     in.close();

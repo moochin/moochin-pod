@@ -12,8 +12,7 @@ uint8_t bit(uint8_t p) { return (uint8_t)(1u << p); }
 }  // namespace
 
 bool DrillEngine::start(const DrillConfig& cfg, uint32_t now) {
-  if (pods_.connectedCount() == 0) return false;
-  if (cfg.mode == RoundMode::BeepTest && pods_.connectedCount() < 2) return false;
+  if (pods_.connectedCount() == 0 || pods_.connectedCount() < cfg.minPods) return false;
   cfg_ = cfg;
   result_.~DrillResult();  // reset in place (it's big; avoid a stack temporary)
   new (&result_) DrillResult();
@@ -21,6 +20,9 @@ bool DrillEngine::start(const DrillConfig& cfg, uint32_t now) {
   litMask_ = 0;
   lastPod_ = -1;
   lastHitMs_ = 0;
+  gameMask_ = paintMask_ = redMask_ = 0;
+  teamMs_[0] = teamMs_[1] = 0;
+  steals_[0] = steals_[1] = 0;
   evLen_ = 0;
   phase_ = DrillPhase::Countdown;
   countdownN_ = 3;
@@ -54,6 +56,10 @@ void DrillEngine::tick(uint32_t now) {
     case DrillPhase::Running:
       if (cfg_.mode == RoundMode::BeepTest) {
         beepTick(now);
+        break;
+      }
+      if (isGame()) {
+        gameTick(now);
         break;
       }
       if (cfg_.durationMs && due(now, endsAt_)) {
@@ -94,24 +100,17 @@ void DrillEngine::onTap(const PodTap& tap, uint32_t now) {
     beepTap(tap);
     return;
   }
+  if (isGame()) {
+    gameTap(tap, now);
+    return;
+  }
   const uint8_t p = tap.slot;
   const bool litTap = tap.kind != TapKind::WhileOff;
 
   if (target_ >= 0 && p == (uint8_t)target_ && litTap) {
     const uint32_t ms = tap.podMs;
     endRound();
-    result_.hits++;
-    result_.sumMs += ms;
-    if (!result_.bestMs || ms < result_.bestMs) result_.bestMs = ms;
-    if (ms > result_.worstMs) result_.worstMs = ms;
-    if (p < DrillResult::kMaxPods) {
-      result_.podHits[p]++;
-      result_.podSumMs[p] += ms;
-      if (!result_.podBestMs[p] || ms < result_.podBestMs[p]) result_.podBestMs[p] = ms;
-    }
-    lastHitMs_ = ms;
-    logShot(p, Shot::Hit, ms);
-    emit(DrillEventType::Hit, p, ms);
+    scoreHit(p, ms);
     if (repsDone()) {
       finish(now, false);
       return;
@@ -133,6 +132,21 @@ void DrillEngine::onTap(const PodTap& tap, uint32_t now) {
     result_.wrongTaps++;
     emit(DrillEventType::WrongTap, p);
   }
+}
+
+void DrillEngine::scoreHit(uint8_t p, uint32_t ms) {
+  result_.hits++;
+  result_.sumMs += ms;
+  if (!result_.bestMs || ms < result_.bestMs) result_.bestMs = ms;
+  if (ms > result_.worstMs) result_.worstMs = ms;
+  if (p < DrillResult::kMaxPods) {
+    result_.podHits[p]++;
+    result_.podSumMs[p] += ms;
+    if (!result_.podBestMs[p] || ms < result_.podBestMs[p]) result_.podBestMs[p] = ms;
+  }
+  lastHitMs_ = ms;
+  logShot(p, Shot::Hit, ms);
+  emit(DrillEventType::Hit, p, ms);
 }
 
 bool DrillEngine::pollEvent(DrillEvent& out) {
@@ -167,12 +181,20 @@ void DrillEngine::beginRunning(uint32_t now) {
     beepStart(now);
     return;
   }
+  if (isGame()) {
+    gameStart(now);
+    return;
+  }
   startRound(now);  // first light straight after "GO"
 }
 
 void DrillEngine::finish(uint32_t now, bool aborted) {
   endRound();
   result_.aborted = aborted;
+  if (isTerritory()) {
+    result_.hits = teamPoints(0);
+    result_.misses = teamPoints(1);
+  }
   result_.durationMs = phase_ == DrillPhase::Running ? now - startedAt_ : 0;
   if (!aborted && cfg_.durationMs && result_.durationMs > cfg_.durationMs) result_.durationMs = cfg_.durationMs;
   phase_ = DrillPhase::Finished;
@@ -185,7 +207,9 @@ void DrillEngine::startRound(uint32_t now) {
     case RoundMode::Single: ok = roundSingle(cfg_.colour); break;
     case RoundMode::ColourCall: ok = roundColourCall(); break;
     case RoundMode::LeftRight: ok = roundLeftRight(); break;
-    case RoundMode::BeepTest: break;  // runs on its own schedule
+    case RoundMode::BeepTest:  // these run on their own schedule
+    case RoundMode::Territory:
+    case RoundMode::LastPod: break;
   }
   if (!ok) {
     endRound();

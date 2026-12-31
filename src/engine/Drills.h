@@ -54,12 +54,34 @@ inline DrillConfig beepTest(bool taps) {
                 PickMode::Sequence, Rgb{0, 160, 255}, PbMetric::MostHits};
   c.mode = RoundMode::BeepTest;
   c.beepTaps = taps;
+  c.minPods = 2;
   return c;
 }
 
-constexpr uint8_t kCount = 6;
+// Territory: red v blue. Every tap swaps a pod's colour; each pod earns its
+// owner a point per second. Most points when the time runs out wins.
+inline DrillConfig territory(uint32_t durationMs) {
+  DrillConfig c{"territory", "Territory", DrillIcon::Territory, durationMs, 0, 0, 0, 0,
+                PickMode::Random, Rgb{255, 255, 255}, PbMetric::None};
+  c.mode = RoundMode::Territory;
+  c.minPods = 2;
+  return c;
+}
+
+// Last pod standing: all pods lit, one flashes: tap it within 5 s or it's
+// out for good. The limit shrinks every time. Score = how long you last.
+inline DrillConfig lastPod() {
+  DrillConfig c{"lastpod", "Last pod standing", DrillIcon::LastPod, 0, 0, 300, 900, 5000,
+                PickMode::Random, Rgb{255, 140, 0}, PbMetric::LongestTime};
+  c.mode = RoundMode::LastPod;
+  c.minPods = 2;
+  return c;
+}
+
+constexpr uint8_t kCount = 8;
 constexpr uint8_t kLeftRightIndex = 4;
 constexpr uint8_t kBeepTestIndex = 5;
+constexpr uint8_t kTerritoryIndex = 6;
 
 // Default split when no groups have been set: first half of the pods left.
 inline uint8_t defaultLeftMask(uint8_t pods) {
@@ -70,6 +92,8 @@ inline uint8_t defaultLeftMask(uint8_t pods) {
 
 inline DrillConfig byIndex(uint8_t i, uint32_t durationMs, uint8_t leftMask = 0x03, bool beepTaps = true) {
   switch (i % kCount) {
+    case 7: return lastPod();
+    case 6: return territory(durationMs);
     case 5: return beepTest(beepTaps);
     case 1: return sprint(durationMs);
     case 2: return sequence(durationMs);
@@ -87,6 +111,8 @@ inline const char* description(uint8_t i) {
     case 3: return "Green and red light together. Hit green. Red is a decoy.";
     case 4: return "Blue = hit the left pod, yellow = hit the right pod.";
     case 5: return "20 m shuttles between two pods. Beat the beep; it gets faster every level.";
+    case 6: return "Red v blue. Tap a pod to steal it. A point for every second you hold each pod.";
+    case 7: return "Tap the flashing pod in time or it goes out for good. It gets faster. How long can you last?";
     default: return "Hit the pod that lights. Random gaps, never the same pod twice.";
   }
 }

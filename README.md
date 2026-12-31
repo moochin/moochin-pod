@@ -50,8 +50,14 @@ The beeps help when a pod is behind you: a short beep when a pod lights, a doubl
 | **Colour call** | A **green** and a **red** pod light together. Hit green. Red is a decoy: hitting it counts as **wrong**. Like reading the defence. |
 | **Left / right** | One pod on each side lights. **Blue = hit the left one, yellow = hit the right one.** |
 | **Beep test** | The 20 m shuttle run. Two pods 20 m apart; at each beep, the pod to run to lights. It gets faster every level. |
+| **Territory** | For two: **red v blue**. Tap a pod to steal it, and score a point for every second you hold each pod. |
+| **Last pod standing** | Every pod starts lit. Tap the flashing one in time or it goes out for good. It keeps getting faster. |
 
-You get 3 seconds per light, or it's a miss. Drills last **30 seconds** unless you change it. Reaction times are measured by the pods themselves, so they're accurate to the millisecond.
+In the drills you get 3 seconds per light, or it's a miss. They last **30 seconds** unless you change it. Reaction times are measured by the pods themselves, so they're accurate to the millisecond.
+
+**Territory:** put the pods in a square about 5 m across and decide who's red and who's blue. Choose **Territory**, press, turn to set the time (30 to 120 seconds), and press to start. Half the pods start red and half blue. **Every tap swaps a pod's colour**, so tap the other side's pods; tapping your own gives it away. Each pod earns its owner a point a second, and the Dial shows the score. The last five seconds are counted down with beeps. It needs at least 2 pods.
+
+**Last pod standing:** put the pods in a square, 3 to 5 m across. They all start **blue**. One at a time **flashes white and red**: tap it before the time runs out and it goes back to blue. Too late and it's **out for good**. You get 5 seconds for the first one, and 6% less every time after that. The score is how many seconds you last before the final pod goes out. It needs at least 2 pods.
 
 **The beep test:** put two pods **20 m apart** (the first two connected pods are the ends). Choose **Beep test**, press, then pick how to run it:
 
@@ -107,7 +113,7 @@ The hub's Wi-Fi only runs in phone mode, and needs no internet or home Wi-Fi. Th
 ## Players, personal bests and history
 
 - Up to **4 players**. Choose under **Menu → Player** or on the phone.
-- **Personal bests** are kept per player, per drill and per drill length: lowest average for Reaction, Colour call and Left / right, most hits for Sprint and Sequence.
+- **Personal bests** are kept per player, per drill and per drill length: lowest average for Reaction, Colour call and Left / right, most hits for Sprint and Sequence, longest time for Last pod standing. Territory has no personal best.
 - **Every session is saved**, with every hit, miss and wrong pod. The latest 200 are kept.
 - Demo-pod sessions never count as personal bests.
 

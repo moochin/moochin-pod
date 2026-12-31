@@ -24,6 +24,8 @@ class MockPodDriver : public PodDriver {
   // --- simulation controls (tests and demo) ---
   // false: never tap by itself (tests inject taps directly into the engine).
   void setAutoTap(bool on) { autoTap_ = on; }
+  // true: pods that stay lit get tapped again and again (Territory, Last pod).
+  void setRetap(bool on) { retap_ = on; }
   void setReactionRange(uint32_t minMs, uint32_t maxMs) { minMs_ = minMs; maxMs_ = maxMs; }
   void setMissPercent(uint8_t p) { missPct_ = p; }
   void setConnected(uint8_t slot, bool on);
@@ -51,6 +53,7 @@ class MockPodDriver : public PodDriver {
   uint32_t now_ = 0;
   uint32_t rng_;
   bool autoTap_ = true;
+  bool retap_ = false;
   uint32_t minMs_ = 250, maxMs_ = 900;
   uint8_t missPct_ = 10;
 };

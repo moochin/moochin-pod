@@ -99,6 +99,29 @@ class DrillEngine {
   uint32_t shuttleDurationMs() const;
   bool shuttleReached() const { return beepTapped_; }
 
+  // Territory and Last pod standing (see Games.cpp).
+  bool isTerritory() const { return cfg_.mode == RoundMode::Territory; }
+  bool isLastPod() const { return cfg_.mode == RoundMode::LastPod; }
+  bool isGame() const { return isTerritory() || isLastPod(); }
+  uint8_t gameMask() const { return gameMask_; }  // pods in play (Last pod: still in)
+
+  // Territory. Teams: 0 = red, 1 = blue. When it ends, result().hits holds
+  // red's points and result().misses blue's.
+  static constexpr uint32_t kStealLockMs = 500;
+  uint8_t teamOf(uint8_t p) const { return (redMask_ >> p) & 1 ? 0 : 1; }
+  uint8_t redMask() const { return redMask_; }  // pods red holds; the rest are blue's
+  uint16_t teamPoints(uint8_t team) const { return (uint16_t)((teamMs_[team & 1] + 500) / 1000); }
+  uint16_t steals(uint8_t team) const { return steals_[team & 1]; }
+
+  // Last pod standing.
+  uint8_t podsLeft() const {
+    uint8_t n = 0;
+    for (uint8_t m = gameMask_; m; m >>= 1) n += m & 1;
+    return n;
+  }
+  uint32_t callLimitMs() const { return limitMs_; }            // time allowed per call
+  uint32_t callRemainingMs(uint32_t now) const;                // 0 when nothing is flashing
+
  private:
   void beginRunning(uint32_t now);
   void finish(uint32_t now, bool aborted);
@@ -113,6 +136,17 @@ class DrillEngine {
   void beepShuttleStart(uint32_t at);
   void beepTick(uint32_t now);
   void beepTap(const PodTap& tap);
+  void scoreHit(uint8_t pod, uint32_t ms);
+  Rgb gameColour(uint8_t p) const;
+  void paintGame();
+  void gameStart(uint32_t now);
+  void gameTick(uint32_t now);
+  void gameTap(const PodTap& tap, uint32_t now);
+  void territoryTick(uint32_t now);
+  void territoryTap(uint8_t p, uint32_t now);
+  void lastPodTick(uint32_t now);
+  void lastPodTap(uint8_t p, uint32_t now);
+  void nextCall(uint32_t now);
   uint8_t connectedMask() const;
   bool repsDone() const;
   void logShot(uint8_t pod, Shot::Kind kind, uint32_t ms);
@@ -145,6 +179,20 @@ class DrillEngine {
   uint32_t shuttleStart_ = 0, shuttleEnd_ = 0;
   bool beepTapped_ = false;
   uint8_t beepWarnings_ = 0;  // in a row
+
+  // Territory / Last pod standing state.
+  uint8_t gameMask_ = 0;   // pods in play
+  uint8_t paintMask_ = 0;  // pods whose light needs writing
+  uint8_t redMask_ = 0;
+  uint32_t ownedSince_[8] = {0};
+  uint32_t teamMs_[2] = {0, 0};
+  uint16_t steals_[2] = {0, 0};
+  uint32_t gameTickAt_ = 0;
+  uint32_t limitMs_ = 0;
+  uint32_t flashAt_ = 0;
+  bool flashOn_ = false;
+  bool allLost_ = false;
+  uint32_t allLostAt_ = 0;
 
   DrillEvent events_[16];
   uint8_t evHead_ = 0, evLen_ = 0;
