@@ -20,6 +20,7 @@ src/
   ui/DialUi.*              on-Dial screens: home, countdown, running, results, menu, off
   engine/DrillEngine.*     drill state machine (no Arduino deps, unit tested)
   engine/Games.cpp         Territory and Last pod standing (part of DrillEngine)
+  engine/Tackle.cpp        Feet then hit (part of DrillEngine)
   engine/DrillConfig.h     drill = data; engine/Drills.h = catalogue
   storage/PersonalBests.h  PBs per player/drill/length (NVS)
   storage/Results.*        session history on LittleFS + RAM summaries + CSV export
@@ -38,6 +39,7 @@ tools/page_test/           fake hub + Playwright screenshots of every phone scre
 test/test_protocol/        Unity tests: checksum, colour, tap parsing
 test/test_engine/          Unity tests: drill engine against MockPodDriver
 test/test_games/           Unity tests: Territory and Last pod standing
+test/test_tackle/          Unity tests: Feet then hit
 test/test_storage/         Unity tests: session log format round trip
 test/test_beeptest/        Unity tests: beep test schedule and engine
 ```
@@ -93,6 +95,18 @@ Both live in `engine/Games.cpp` and light several pods at once without "off on t
 
 - **Territory** (`RoundMode::Territory`): pods can't tell who tapped, so every tap swaps the owner. A 500 ms lock per pod ignores a slap that registers twice. Points are pod-seconds; a disconnected pod earns nothing. When it ends, `result.hits` is red's points and `result.misses` is blue's (the CSV has separate `red_points` and `blue_points` columns). Shots log how long the pod had been held. The length is its own setting, `Settings::territorySeconds`.
 - **Last pod standing** (`RoundMode::LastPod`): 5 s for the first call, then 6% less each call, down to 300 ms. The score is `result.durationMs`. Reaction times are hub-measured here, because rewriting the colour to flash the pod may restart its own timer. If the flashing pod drops out it isn't a miss; if every pod still in is gone for 10 s the game is stopped.
+
+### Feet then hit
+
+`RoundMode::Tackle`, in `engine/Tackle.cpp`. A rep steps through Ready, Set, Feet, Call and Hit. The start pod is the highest connected slot at "Go".
+
+- **Timing the hit:** pods must stay 1.5 m clear of the landing area, so nothing senses the contact. The hit time is hub-measured from the tap on the call pod to the tap on the start pod, so it includes getting up and back.
+- **Shoulders in the result:** `podHits`, `podSumMs`, `podMisses` and the shot log use index 0 for left and 1 for right, not a pod number. So `"1h4310 2h4920"` is a left hit, then a right one.
+- **Feet:** `feetSumMs / feetTaps` is the time per arc tap, scored reps only. It's the personal best (`PbMetric::FastestFeet`) and the trend on the phone.
+- **Sides** are random but weighted by what's left, so 12 reps are always 6 and 6.
+- **Dropouts:** if the pod to tap disconnects, the rep restarts unscored. Five minutes without a tap ends the session.
+- **Stop** after at least one hit is a normal finish, not aborted.
+- **Storage:** sessions add `feet`, `left` and `right` (average ms).
 
 ### History storage
 

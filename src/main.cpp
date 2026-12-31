@@ -82,6 +82,16 @@ static void addTeams(JsonObject o) {
   o["blueSteals"] = engine->steals(1);
 }
 
+// Feet then hit: each shoulder's hits and average, and the footwork.
+static void addTackle(JsonObject o) {
+  const DrillResult& r = engine->result();
+  o["leftHits"] = r.podHits[0];
+  o["rightHits"] = r.podHits[1];
+  o["leftMs"] = r.podAverageMs(0);
+  o["rightMs"] = r.podAverageMs(1);
+  o["feetMs"] = r.feetAverageMs();
+}
+
 // Everything the phone page shows, sent over the WebSocket.
 static void buildState(String& out) {
   const uint32_t now = millis();
@@ -104,6 +114,7 @@ static void buildState(String& out) {
     d["metric"] = cfg.mode == RoundMode::BeepTest    ? "beep"
                   : cfg.mode == RoundMode::Territory ? "territory"
                   : cfg.mode == RoundMode::LastPod   ? "lasted"
+                  : cfg.mode == RoundMode::Tackle    ? "tackle"
                   : cfg.pb == PbMetric::MostHits ? "hits" : "avg";
     d["decoys"] = drills::hasDecoys(cfg);
   }
@@ -174,6 +185,14 @@ static void buildState(String& out) {
       run["inPlay"] = engine->gameMask();
       run["callLeftMs"] = engine->callRemainingMs(now);
       run["limitMs"] = engine->callLimitMs();
+    } else if (engine->isTackle()) {
+      static const char* const kSteps[] = {"ready", "set", "feet", "call", "hit"};
+      run["game"] = "tackle";
+      addTackle(run);
+      run["step"] = kSteps[(uint8_t)engine->tackleStep()];
+      run["side"] = engine->tackleSide();
+      run["startPod"] = engine->startPod() + 1;
+      run["reps"] = engine->config().reps;
     }
   } else if (ph == DrillPhase::Finished) {
     JsonObject res = doc["result"].to<JsonObject>();
@@ -198,6 +217,9 @@ static void buildState(String& out) {
     } else if (engine->isLastPod()) {
       res["game"] = "lastpod";
       res["lastedMs"] = r.durationMs;
+    } else if (engine->isTackle()) {
+      res["game"] = "tackle";
+      addTackle(res);
     }
     JsonArray rp = res["pods"].to<JsonArray>();
     for (uint8_t i = 0; i < pods->maxPods() && i < DrillResult::kMaxPods; i++) {
@@ -284,7 +306,7 @@ static void handlePhoneCommands(uint32_t now) {
   static bool lastReached = false;
   static uint16_t lastShots = 0;
   static int8_t lastCalled = -1;
-  const int8_t called = engine->isLastPod() ? engine->litPod() : -1;
+  const int8_t called = engine->isLastPod() || engine->isTackle() ? engine->litPod() : -1;
   const bool eventChange = ph != lastPhase || r.hits != lastHits || r.misses != lastMisses ||
                            engine->beepRun() != lastRun || engine->shuttleReached() != lastReached ||
                            r.shotCount != lastShots || called != lastCalled ||
@@ -368,7 +390,7 @@ static void saveSession(const DrillConfig& cfg, const DrillResult& r, bool pb) {
   info.player = settings.player;
   info.playerName = name;
   info.drillIndex = ui->selectedDrill();
-  info.seconds = engine->isGame() ? (uint8_t)(cfg.durationMs / 1000) : settings.drillSeconds;
+  info.seconds = engine->isGame() || engine->isTackle() ? (uint8_t)(cfg.durationMs / 1000) : settings.drillSeconds;
   info.pb = pb;
   info.demo = settings.demoPods;
   if (!results::save(info, cfg, r)) ESP_LOGW(TAG, "session not saved");
@@ -425,6 +447,7 @@ void loop() {
   const uint32_t now = millis();
 
   mockPods.setRetap(engine->isGame() && ui->drillActive());
+  mockPods.setMissPercent(engine->isTackle() ? 0 : 10);  // it waits for each tap
   pods->tick(now);
   PodTap tap;
   while (pods->pollTap(tap)) {

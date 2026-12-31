@@ -20,6 +20,7 @@ struct Summary {
   When when;
   uint8_t player, drill, seconds, flags;  // flags: 1 aborted, 2 pb, 4 demo
   uint16_t hits, misses, mistakes, avgMs, bestMs;
+  uint16_t feetMs, leftMs, rightMs;  // Feet then hit: averages, else 0
   uint32_t durMs;
 };
 
@@ -64,7 +65,7 @@ When parseWhen(const char* s) {
 bool parseSummary(const String& line, Summary& s) {
   JsonDocument filter;
   for (const char* k : {"id", "time", "player", "drill", "sec", "aborted", "pb", "demo", "hits", "misses",
-                        "mistakes", "avg", "best", "durMs"})
+                        "mistakes", "avg", "best", "durMs", "feet", "left", "right"})
     filter[k] = true;
   JsonDocument doc;
   if (deserializeJson(doc, line, DeserializationOption::Filter(filter))) return false;
@@ -80,6 +81,9 @@ bool parseSummary(const String& line, Summary& s) {
   s.avgMs = doc["avg"] | 0;
   s.bestMs = doc["best"] | 0;
   s.durMs = doc["durMs"] | 0;
+  s.feetMs = doc["feet"] | 0;
+  s.leftMs = doc["left"] | 0;
+  s.rightMs = doc["right"] | 0;
   return s.id != 0;
 }
 
@@ -176,6 +180,10 @@ bool save(const SessionInfo& info, const DrillConfig& cfg, const DrillResult& r)
   f.printf(",\"hits\":%u,\"misses\":%u,\"mistakes\":%u,\"avg\":%lu,\"best\":%lu,\"worst\":%lu,\"durMs\":%lu", r.hits,
            r.misses, r.mistakes, (unsigned long)r.averageMs(), (unsigned long)r.bestMs, (unsigned long)r.worstMs,
            (unsigned long)r.durationMs);
+  const bool tackle = cfg.mode == RoundMode::Tackle;  // "pods" 0 and 1 are the shoulders
+  if (tackle)
+    f.printf(",\"feet\":%lu,\"left\":%lu,\"right\":%lu", (unsigned long)r.feetAverageMs(),
+             (unsigned long)r.podAverageMs(0), (unsigned long)r.podAverageMs(1));
   // Every round in order: "<pod><h|m|d>[ms]", e.g. "1h321 3m 2d 4h287".
   {
     static char shots[shotfmt::kBufferSize];  // loop() only, under the lock
@@ -199,6 +207,11 @@ bool save(const SessionInfo& info, const DrillConfig& cfg, const DrillResult& r)
   s.avgMs = (uint16_t)r.averageMs();
   s.bestMs = (uint16_t)r.bestMs;
   s.durMs = r.durationMs;
+  if (tackle) {
+    s.feetMs = (uint16_t)r.feetAverageMs();
+    s.leftMs = (uint16_t)r.podAverageMs(0);
+    s.rightMs = (uint16_t)r.podAverageMs(1);
+  }
   // The file now has count_ + 1 lines; keep the index in step, then trim
   // both together once there are kTrimAt.
   index_[count_++] = s;
@@ -230,16 +243,16 @@ void historyJson(String& out, int player, uint16_t max) {
   if (mutex_) {
     Lock lock;
     uint16_t n = 0;
-    char when[20], buf[260];
+    char when[20], buf[320];
     for (int i = (int)count_ - 1; i >= 0 && n < max; i--) {
       const Summary& s = index_[i];
       if (player >= 0 && s.player != player) continue;
       formatWhen(s.when, when, sizeof(when));
       snprintf(buf, sizeof(buf),
                "%s{\"id\":%lu,\"time\":\"%s\",\"player\":%u,\"drill\":%u,\"sec\":%u,\"hits\":%u,\"misses\":%u,"
-               "\"mistakes\":%u,\"avg\":%u,\"best\":%u,\"dur\":%lu,\"aborted\":%s,\"pb\":%s,\"demo\":%s}",
+               "\"mistakes\":%u,\"avg\":%u,\"best\":%u,\"dur\":%lu,\"feet\":%u,\"left\":%u,\"right\":%u,\"aborted\":%s,\"pb\":%s,\"demo\":%s}",
                n ? "," : "", (unsigned long)s.id, when, s.player, s.drill, s.seconds, s.hits, s.misses, s.mistakes,
-               s.avgMs, s.bestMs, (unsigned long)s.durMs, s.flags & 1 ? "true" : "false", s.flags & 2 ? "true" : "false",
+               s.avgMs, s.bestMs, (unsigned long)s.durMs, s.feetMs, s.leftMs, s.rightMs, s.flags & 1 ? "true" : "false", s.flags & 2 ? "true" : "false",
                s.flags & 4 ? "true" : "false");
       out += buf;
       n++;
@@ -255,7 +268,7 @@ bool exportCsv(const char* path, int player) {
   File out = LittleFS.open(path, "w");
   if (!out) return false;
   out.print("date,player,drill,seconds,hits,missed,wrong_pod,average_ms,best_ms,slowest_ms,personal_best,"
-            "stopped_early,demo,reaction_times_ms,rounds,lasted_s,red_points,blue_points\n");
+            "stopped_early,demo,reaction_times_ms,rounds,lasted_s,red_points,blue_points,feet_ms_per_tap,left_hit_ms,right_hit_ms\n");
   if (in) {
     while (in.available()) {
       String l = in.readStringUntil('\n');
@@ -291,6 +304,10 @@ bool exportCsv(const char* path, int player) {
         out.printf("%u,%u", (unsigned)(doc["hits"] | 0), (unsigned)(doc["misses"] | 0));
       else
         out.print(',');
+      if (doc["feet"].is<unsigned>())
+        out.printf(",%u,%u,%u", (unsigned)(doc["feet"] | 0), (unsigned)(doc["left"] | 0), (unsigned)(doc["right"] | 0));
+      else
+        out.print(",,,");
       out.print('\n');
     }
     in.close();

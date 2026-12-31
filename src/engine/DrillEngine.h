@@ -54,12 +54,15 @@ struct DrillResult {
   uint16_t podMistakes[kMaxPods] = {0};
   uint32_t podSumMs[kMaxPods] = {0};
   uint32_t podBestMs[kMaxPods] = {0};
+  uint32_t feetSumMs = 0;  // Feet then hit: footwork time and taps, scored reps only
+  uint16_t feetTaps = 0;
   uint32_t durationMs = 0;
   bool aborted = false;
   Shot shots[kMaxShots];
   uint16_t shotCount = 0;
 
   uint32_t averageMs() const { return hits ? sumMs / hits : 0; }
+  uint32_t feetAverageMs() const { return feetTaps ? feetSumMs / feetTaps : 0; }
   uint32_t podAverageMs(uint8_t p) const { return p < kMaxPods && podHits[p] ? podSumMs[p] / podHits[p] : 0; }
 };
 
@@ -122,6 +125,20 @@ class DrillEngine {
   uint32_t callLimitMs() const { return limitMs_; }            // time allowed per call
   uint32_t callRemainingMs(uint32_t now) const;                // 0 when nothing is flashing
 
+  // Feet then hit (see Tackle.cpp). In result(), "pod" 0 is the left shoulder
+  // and 1 the right.
+  enum class TackleStep : uint8_t {
+    Ready,  // start pod white: tap it to begin the rep
+    Set,    // random wait
+    Feet,   // tapping the arc
+    Call,   // the last arc pod is showing the shoulder
+    Hit,    // hit the bag, then tap the start pod
+  };
+  bool isTackle() const { return cfg_.mode == RoundMode::Tackle; }
+  TackleStep tackleStep() const { return tackleStep_; }
+  uint8_t tackleSide() const { return tackleSide_; }  // 0 left, 1 right; valid from Call
+  int8_t startPod() const { return startPod_; }
+
  private:
   void beginRunning(uint32_t now);
   void finish(uint32_t now, bool aborted);
@@ -147,6 +164,13 @@ class DrillEngine {
   void lastPodTick(uint32_t now);
   void lastPodTap(uint8_t p, uint32_t now);
   void nextCall(uint32_t now);
+  void tackleStart(uint32_t now);
+  void tackleReady(uint32_t at);
+  bool tackleLight(int8_t p, Rgb c, uint32_t now);
+  bool tackleNextFoot(uint32_t now);
+  void tackleTick(uint32_t now);
+  void tackleTap(const PodTap& tap, uint32_t now);
+  void tackleRepDone(uint32_t now);
   uint8_t connectedMask() const;
   bool repsDone() const;
   void logShot(uint8_t pod, Shot::Kind kind, uint32_t ms);
@@ -193,6 +217,15 @@ class DrillEngine {
   bool flashOn_ = false;
   bool allLost_ = false;
   uint32_t allLostAt_ = 0;
+
+  // Feet then hit state.
+  TackleStep tackleStep_ = TackleStep::Ready;
+  int8_t startPod_ = -1;
+  uint8_t tackleSide_ = 0;
+  uint8_t feetLeft_ = 0, feetCount_ = 0;  // arc taps in this rep
+  uint16_t sideReps_[2] = {0, 0};
+  uint32_t feetStartAt_ = 0, feetMs_ = 0;
+  uint32_t tackleTapAt_ = 0;  // last useful tap
 
   DrillEvent events_[16];
   uint8_t evHead_ = 0, evLen_ = 0;

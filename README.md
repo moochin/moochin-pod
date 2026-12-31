@@ -52,12 +52,22 @@ The beeps help when a pod is behind you: a short beep when a pod lights, a doubl
 | **Beep test** | The 20 m shuttle run. Two pods 20 m apart; at each beep, the pod to run to lights. It gets faster every level. |
 | **Territory** | For two: **red v blue**. Tap a pod to steal it, and score a point for every second you hold each pod. |
 | **Last pod standing** | Every pod starts lit. Tap the flashing one in time or it goes out for good. It keeps getting faster. |
+| **Feet then hit** | For the tackle bag: quick feet round the pods, then a tackle. The last pod calls the shoulder: **blue = left, red = right**. |
 
 In the drills you get 3 seconds per light, or it's a miss. They last **30 seconds** unless you change it. Reaction times are measured by the pods themselves, so they're accurate to the millisecond.
 
 **Territory:** put the pods in a square about 5 m across and decide who's red and who's blue. Choose **Territory**, press past the instructions, turn to set the time (30 to 120 seconds), and press to start. Half the pods start red and half blue. **Every tap swaps a pod's colour**, so tap the other side's pods; tapping your own gives it away. Each pod earns its owner a point a second, and the Dial shows the score. The last five seconds are counted down with beeps. It needs at least 2 pods.
 
 **Last pod standing:** put the pods in a square, 3 to 5 m across. They all start **blue**. One at a time **flashes white and red**: tap it before the time runs out and it goes back to blue. Too late and it's **out for good**. You get 5 seconds for the first one, and 6% less every time after that. The score is how many seconds you last before the final pod goes out. It needs at least 2 pods.
+
+**Feet then hit:** you need a tackle bag and at least 3 pods; 4 is best. The highest-numbered pod is the **start pod**. Put the other pods in an arc **2 m in front of the bag**, spaced so there's a clear run through, and the start pod 2 m further back in line with the bag. **Keep every pod at least 1.5 m from where the player or the bag will land.**
+
+1. The start pod glows **white**. Tap it when the bag is up and you're ready; there's no rush.
+2. Two or three pods light in turn. Tap each one with short, quick steps.
+3. The last one is **blue for left shoulder or red for right**. Tap it, then tackle the bag with that shoulder.
+4. Get up and tap the start pod, now **green**.
+
+A session is 12 hits, 6 on each shoulder in a random order. **Press the Dial to stop as soon as technique slips:** the hits so far still count. The bag has no pod on it, so the hub doesn't feel the hit or know which shoulder was used. The hit time runs from tapping the last pod to getting back to the start pod, and is averaged for each shoulder. Taking over 20 seconds counts as too slow. The personal best is for **fast feet**, not the hit, so there's no reason to rush the tackle.
 
 **The beep test:** put two pods **20 m apart** (the first two connected pods are the ends). Choose **Beep test**, press past the instructions, then pick how to run it:
 
@@ -113,7 +123,7 @@ The hub's Wi-Fi only runs in phone mode, and needs no internet or home Wi-Fi. Th
 ## Players, personal bests and history
 
 - Up to **4 players**. Choose under **Menu → Player** or on the phone.
-- **Personal bests** are kept per player, per drill and per drill length: lowest average for Reaction, Colour call and Left / right, most hits for Sprint and Sequence, longest time for Last pod standing. Territory has no personal best.
+- **Personal bests** are kept per player, per drill and per drill length: lowest average for Reaction, Colour call and Left / right, most hits for Sprint and Sequence, longest time for Last pod standing, fastest feet for Feet then hit (at least 5 hits). Territory has no personal best.
 - **Every session is saved**, with every hit, miss and wrong pod. The latest 200 are kept.
 - Demo-pod sessions never count as personal bests.
 

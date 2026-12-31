@@ -19,6 +19,7 @@ enum class RoundMode : uint8_t {
   BeepTest,    // 20 m shuttles between two pods, timed by the beep test schedule
   Territory,   // two players: every tap swaps a pod between red and blue
   LastPod,     // all pods lit; tap the flashing one in time or it goes out
+  Tackle,      // footwork, then a tackle on the shoulder the last pod calls
 };
 
 // How a session is judged a personal best.
@@ -26,10 +27,11 @@ enum class PbMetric : uint8_t {
   LowestAverage,  // faster average reaction (needs a minimum number of hits)
   MostHits,       // more hits in the same time
   LongestTime,    // lasted longer (Last pod standing)
+  FastestFeet,    // less time per footwork tap (Feet then hit)
   None,           // no personal bests (two-player games)
 };
 
-enum class DrillIcon : uint8_t { Target, Sprint, Sequence, ColourCall, LeftRight, BeepTest, Territory, LastPod };
+enum class DrillIcon : uint8_t { Target, Sprint, Sequence, ColourCall, LeftRight, BeepTest, Territory, LastPod, Tackle };
 
 struct DrillConfig {
   const char* id;    // stable key for personal bests and history, e.g. "reaction"
@@ -53,6 +55,10 @@ struct DrillConfig {
 // Left/right cue colours.
 constexpr Rgb kCueLeft{0, 80, 255};    // blue
 constexpr Rgb kCueRight{255, 200, 0};  // yellow
+
+// Feet then hit: which shoulder.
+constexpr Rgb kTackleLeft{0, 0, 255};   // blue
+constexpr Rgb kTackleRight{255, 0, 0};  // red
 
 // Territory team colours.
 constexpr Rgb kTeamRed{255, 0, 0};
