@@ -134,7 +134,17 @@ void DialUi::handleInput(uint32_t now) {
         board_.beep(3000, 8);
         dirty_ = true;
       } else if (press) {
+        board_.beep(2000, 30);
+        go(Screen::HowTo);
+      }
+      break;
+
+    case Screen::HowTo:
+      if (press) {
         startDrill(now);
+      } else if (turn || hold) {
+        board_.beep(3000, 8);
+        go(Screen::Home);
       }
       break;
 
@@ -555,6 +565,7 @@ void DialUi::drawFull() {
     case Screen::Updating: showUpdate(updatePct_); break;
     case Screen::BeepChoice: drawBeepChoice(); break;
     case Screen::TimeChoice: drawTimeChoice(); break;
+    case Screen::HowTo: drawHowTo(); break;
   }
 }
 
@@ -711,7 +722,7 @@ uint16_t DialUi::homeHint(char* buf, size_t n) const {
       snprintf(buf, n, "Finding pods...");
     return TFT_ORANGE;
   }
-  snprintf(buf, n, "Press to start");
+  snprintf(buf, n, "Press to choose");
   return TFT_GREEN;
 }
 
@@ -1039,7 +1050,7 @@ void DialUi::selectDrill(uint8_t i) {
   drill_ = i;
   settings_.lastDrill = i;
   settings_.save();
-  if (screen_ == Screen::Home) dirty_ = true;
+  if (screen_ == Screen::Home || screen_ == Screen::HowTo) dirty_ = true;
 }
 
 void DialUi::selectPlayer(uint8_t i) {
@@ -1351,6 +1362,32 @@ void DialUi::drawBeepResults() {
   d.drawString("press: done", cx, cy + 90);
   d.endWrite();
   pbBlinkAt_ = 0;
+}
+
+// ------------------------------------------------------------------ how to play
+
+void DialUi::drawHowTo() {
+  M5GFX& d = board_.display();
+  const int cx = board_.width() / 2, cy = board_.height() / 2;
+  const DrillConfig cfg = currentDrill();
+  d.startWrite();
+  d.fillScreen(TFT_BLACK);
+  d.setTextDatum(middle_center);
+  d.setFont(kMedium);
+  if (d.textWidth(cfg.name) > 165) d.setFont(kSmall);  // the screen is narrow up here
+  d.setTextColor(TFT_CYAN);
+  d.drawString(cfg.name, cx, cy - 72);
+  d.setFont(kSmall);
+  d.setTextColor(TFT_WHITE);
+  for (uint8_t i = 0; i < drills::kHowToLines; i++) d.drawString(drills::howTo(drill_, i), cx, cy - 38 + i * 23);
+  d.setTextColor(TFT_GREEN);
+  // Beep test and Territory ask one more question first.
+  const bool more = drill_ == drills::kBeepTestIndex || drill_ == drills::kTerritoryIndex;
+  d.drawString(more ? "Press to go on" : "Press to start", cx, cy + 64);
+  d.setFont(&fonts::Font2);
+  d.setTextColor(TFT_LIGHTGREY);
+  d.drawString("turn = back", cx, cy + 88);
+  d.endWrite();
 }
 
 // ------------------------------------------------------------------ territory

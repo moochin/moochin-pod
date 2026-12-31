@@ -117,6 +117,24 @@ inline const char* description(uint8_t i) {
   }
 }
 
+// How to play, shown on the Dial before a drill starts: four short lines
+// that fit the round screen (at most kHowToChars each).
+constexpr uint8_t kHowToLines = 4;
+constexpr uint8_t kHowToChars = 23;
+inline const char* howTo(uint8_t i, uint8_t line) {
+  static const char* const text[kCount][kHowToLines] = {
+      {"One pod lights up.", "Hit it fast. Another", "one lights after", "a random wait."},
+      {"Hit the lit pod.", "The next one lights", "straight away. Get as", "many as you can."},
+      {"Pods light in order:", "1, 2, 3 and so on.", "Hit each one and", "move to the next."},
+      {"Two pods light up.", "Hit the green one.", "Red is a trap, so", "leave it alone."},
+      {"Two pods light up.", "Blue: hit the left.", "Yellow: hit the right.", "Set sides in the menu."},
+      {"Put 2 pods 20 m apart.", "Run to the lit pod", "before the beep.", "It keeps speeding up."},
+      {"Red v blue. Tap a pod", "to steal it. You score", "every second for", "each pod you hold."},
+      {"All pods start lit.", "Tap the flashing one", "in time or it goes out.", "It keeps speeding up."},
+  };
+  return text[i % kCount][line % kHowToLines];
+}
+
 // Drills that have decoys, so "wrong pod" mistakes are worth showing.
 inline bool hasDecoys(const DrillConfig& c) {
   return c.mode == RoundMode::ColourCall || c.mode == RoundMode::LeftRight;

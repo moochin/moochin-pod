@@ -1,6 +1,7 @@
 // On-Dial user interface: everything works with the knob and a press.
 //
-//   Home      turn = choose drill, press = start, hold 3 s = menu
+//   Home      turn = choose drill, press = how to play, hold 3 s = menu
+//   HowTo     what the drill is; press = start, turn = back
 //   Countdown big 3-2-1 with beeps (press = cancel)
 //   Running   hits, last reaction, ring of time left (press = stop)
 //   Results   turn = per-pod pages, press = back to home
@@ -60,7 +61,7 @@ class DialUi {
   uint8_t leftMask() const;
 
  private:
-  enum class Screen : uint8_t { Home, Countdown, Running, Results, Menu, ConfirmOff, AutoOffWarn, PhoneQr, Groups, Updating, BeepChoice, TimeChoice };
+  enum class Screen : uint8_t { Home, Countdown, Running, Results, Menu, ConfirmOff, AutoOffWarn, PhoneQr, Groups, Updating, BeepChoice, TimeChoice, HowTo };
   enum MenuItem : uint8_t {
     kBack, kPlayer, kDrillLength, kGroups, kSound, kBrightness, kRotate, kPhone, kRescan, kAutoOff, kDemo, kShutDown, kMenuCount
   };
@@ -94,6 +95,7 @@ class DialUi {
   void drawBeepRunning();
   void updateBeepRunning(uint32_t now, bool force);
   void drawBeepResults();
+  void drawHowTo();
   void drawTimeChoice(bool full = true);
   void drawTerritoryRunning();
   void updateTerritoryRunning(uint32_t now, bool force);

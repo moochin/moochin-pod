@@ -1,6 +1,8 @@
 // Territory and Last pod standing, run natively against MockPodDriver.
 #include <unity.h>
 
+#include <string.h>
+
 #include "engine/DrillEngine.h"
 #include "engine/Drills.h"
 #include "pods/MockPodDriver.h"
@@ -73,6 +75,14 @@ static void test_catalogue_finds_the_games() {
   TEST_ASSERT_EQUAL_STRING("territory", drills::byIndex(drills::kTerritoryIndex, 60000).id);
   TEST_ASSERT_EQUAL_STRING("lastpod", drills::byIndex(7, 60000).id);
   TEST_ASSERT_EQUAL_STRING("reaction", drills::byIndex(0, 60000).id);
+}
+
+static void test_every_drill_has_how_to_text_that_fits() {
+  for (uint8_t i = 0; i < drills::kCount; i++)
+    for (uint8_t l = 0; l < drills::kHowToLines; l++) {
+      const size_t n = strlen(drills::howTo(i, l));
+      TEST_ASSERT_TRUE(n > 0 && n <= drills::kHowToChars);
+    }
 }
 
 // ---------------------------------------------------------------- territory
@@ -250,6 +260,7 @@ int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_games_need_two_pods);
   RUN_TEST(test_catalogue_finds_the_games);
+  RUN_TEST(test_every_drill_has_how_to_text_that_fits);
   RUN_TEST(test_territory_starts_two_each_and_untouched_is_a_draw);
   RUN_TEST(test_territory_steal_moves_points);
   RUN_TEST(test_territory_double_registered_slap_swaps_once);
