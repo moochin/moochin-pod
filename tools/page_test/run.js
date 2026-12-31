@@ -120,6 +120,7 @@ srv.listen(0, async () => {
     push({ ...base, drill: 6, phase: 'running', run: { game: 'territory', hits: 0, misses: 0, lastMs: 0, avgMs: 0, remainingMs: 21000, durationMs: 60000, lit: -1,
       red: 131, blue: 109, redSteals: 9, blueSteals: 8, redPods: 5, inPlay: 15 } });
     await p.waitForTimeout(400); await shot('18-territory-running');
+    if (await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) errors.push('Territory score too wide');
     push({ ...base, drill: 6, phase: 'finished', result: { game: 'territory', hits: 131, misses: 109, red: 131, blue: 109, redSteals: 14, blueSteals: 12, aborted: false, pb: false, pods: [] } });
     await p.waitForTimeout(200); await shot('19-territory-results');
     push({ ...base, drill: 7, phase: 'running', run: { game: 'lastpod', hits: 11, misses: 1, lastMs: 1240, avgMs: 1400, remainingMs: 0, durationMs: 0, lit: 1,

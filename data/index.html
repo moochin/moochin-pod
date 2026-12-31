@@ -96,9 +96,9 @@ input[type=file]{min-height:auto;padding:12px;border-style:dashed}
 .bar i.reached{background:var(--go)}
 .bar i.beep{transition:none}
 /* Territory team colours: 3:1 or better on both themes at these sizes */
-.red{color:#e5352b}.blue{color:#2f7cf6}
-.versus{font-size:min(24vw,110px);white-space:nowrap}
-.versus i{font-style:normal;color:var(--dim);font-size:.5em;vertical-align:.25em;margin:0 .15em}
+.red,.stat b .red{color:#e5352b;font-size:inherit}.blue,.stat b .blue{color:#2f7cf6;font-size:inherit}
+.versus{font-size:min(18vw,100px);white-space:nowrap}
+.v{font-style:normal;color:var(--dim);font-size:.5em;vertical-align:.25em;margin:0 .15em}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -281,7 +281,7 @@ function beepScore(n) {
 }
 const isBeep = () => st && st.drills[st.drill] && st.drills[st.drill].metric === 'beep';
 // Territory: "Red - Blue" with each side in its colour, and who's ahead.
-const versus = (red, blue) => `<span class="red">${red}</span><i>v</i><span class="blue">${blue}</span>`;
+const versus = (red, blue) => `<span class="red">${red}</span><i class="v">v</i><span class="blue">${blue}</span>`;
 const winner = (red, blue) => red === blue ? 'Draw!' : red > blue ? 'Red wins!' : 'Blue wins!';
 const secs1 = (ms) => (Math.floor(ms / 100) / 10).toFixed(1);
 const stat = (v, label, id) => `<div class="stat"><b${id ? ` id="${id}"` : ''}>${v}</b><span>${label}</span></div>`;
@@ -526,7 +526,7 @@ function renderChart(sessions) {
   $('histChartNote').textContent = metric === 'beep'
     ? `Level reached, last ${pts.length}: ${beepScore(first)} → ${beepScore(last)}. Higher is better.`
     : metric === 'lasted'
-    ? `Seconds lasted, last ${pts.length}: ${first.toFixed(1)} → ${last.toFixed(1)}. Higher is better.`
+    ? `Seconds lasted, last ${pts.length}: ${secs1(first * 1000)} → ${secs1(last * 1000)}. Higher is better.`
     : metric === 'hits'
     ? `Hits per session, last ${pts.length}: ${first} → ${last}. Higher is better.`
     : `Average reaction (ms), last ${pts.length}: ${first} → ${last}. Lower is better.`;
