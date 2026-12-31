@@ -29,6 +29,7 @@ uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) { return M5.Display.color565(r, g,
 void DialUi::begin() {
   drill_ = settings_.lastDrill % drills::kCount;
   players::name(settings_.player, playerName_, sizeof(playerName_));
+  board_.setRotation(settings_.rotation);
   board_.setBrightnessLevel(settings_.brightness);
   board_.setSound(settings_.sound);
   lastActivityAt_ = millis();
@@ -349,6 +350,10 @@ void DialUi::menuLabel(uint8_t item, char* label, size_t ln, char* value, size_t
       snprintf(label, ln, "Brightness");
       snprintf(value, vn, "%u of 4", settings_.brightness + 1);
       break;
+    case kRotate:
+      snprintf(label, ln, "Rotate screen");
+      snprintf(value, vn, "%u", settings_.rotation);
+      break;
     case kPhone:
       snprintf(label, ln, "Phone mode");
       snprintf(value, vn, "%s", hooks_.phoneOn && hooks_.phoneOn() ? "On" : "Off");
@@ -394,6 +399,10 @@ void DialUi::activateMenuItem(uint32_t now) {
       settings_.brightness = (uint8_t)((settings_.brightness + 1) % 4);
       board_.setBrightnessLevel(settings_.brightness);
       break;
+    case kRotate:
+      settings_.rotation = (uint8_t)((settings_.rotation + 1) % 4);
+      board_.setRotation(settings_.rotation);
+      break;  // saved and redrawn below
     case kPhone: {
       const bool on = !(hooks_.phoneOn && hooks_.phoneOn());
       if (hooks_.setPhoneMode) hooks_.setPhoneMode(on);

@@ -96,6 +96,10 @@ Each round has one target and, for Colour call and Left/right, decoys (`RoundMod
 
 The ISR decodes full quadrature on GPIO41/40 (same pins as M5Stack's M5Dial library). `Board::kCountsPerClick = 4`. If one detent moves two menu items or needs two clicks, change it to 2.
 
+### Screen rotation
+
+`Settings::rotation` (NVS key `rot`, 0 to 3, default 3 because the Dial is mounted rotated in its case) is applied in `DialUi::begin()` and by **Menu → Rotate screen**. The UI doesn't use touch today. If you add it, read `M5.Touch.getDetail()`: M5GFX converts those coordinates to the current rotation. `getTouchPointRaw()` is not converted.
+
 ### Power
 
 The Dial has no PMIC or battery ADC (M5Unified configures neither for the Dial), so no battery level. `Board::powerOff()` → `M5.Power.powerOff()` drives GPIO46 (power hold) low, which cuts the power on battery. On USB it falls through to deep sleep.

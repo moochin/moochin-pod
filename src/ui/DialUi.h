@@ -62,7 +62,7 @@ class DialUi {
  private:
   enum class Screen : uint8_t { Home, Countdown, Running, Results, Menu, ConfirmOff, AutoOffWarn, PhoneQr, Groups, Updating, BeepChoice };
   enum MenuItem : uint8_t {
-    kBack, kPlayer, kDrillLength, kGroups, kSound, kBrightness, kPhone, kRescan, kAutoOff, kDemo, kShutDown, kMenuCount
+    kBack, kPlayer, kDrillLength, kGroups, kSound, kBrightness, kRotate, kPhone, kRescan, kAutoOff, kDemo, kShutDown, kMenuCount
   };
 
   void go(Screen s);

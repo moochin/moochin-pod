@@ -35,6 +35,9 @@ class Board {
   void setSound(bool on) { soundOn_ = on; }
 
   void setBrightnessLevel(uint8_t level);  // 0..3
+  // 0..3, quarter turns clockwise. M5.Touch coordinates follow automatically
+  // (use getDetail(), not getTouchPointRaw()). Redraw afterwards.
+  void setRotation(uint8_t rotation) { M5.Display.setRotation(rotation & 3); }
 
   M5GFX& display() { return M5.Display; }
   int width() { return M5.Display.width(); }

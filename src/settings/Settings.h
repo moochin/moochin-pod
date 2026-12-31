@@ -11,6 +11,7 @@ struct Settings {
   uint8_t drillSeconds = 30; // drill length (U12-U14 default)
   bool sound = true;
   uint8_t brightness = 2;    // 0..3
+  uint8_t rotation = 3;      // screen rotation 0..3, quarter turns clockwise (3 suits the case)
   uint8_t autoOffMin = 15;   // switch off after this long unused (0 = never)
   bool demoPods = false;     // simulated pods instead of real ones
   uint8_t lastDrill = 0;     // drill shown on the home screen at start
@@ -31,6 +32,7 @@ struct Settings {
     drillSeconds = p.getUChar("drillS", drillSeconds);
     sound = p.getBool("sound", sound);
     brightness = p.getUChar("bright", brightness);
+    rotation = p.getUChar("rot", rotation);
     autoOffMin = p.getUChar("autoOff", autoOffMin);
     demoPods = p.getBool("demo", demoPods);
     lastDrill = p.getUChar("drill", lastDrill);
@@ -42,6 +44,7 @@ struct Settings {
     if (expectedPods < 1 || expectedPods > 6) expectedPods = 4;
     if (drillSeconds < 10 || drillSeconds > 120) drillSeconds = 30;
     if (brightness > 3) brightness = 2;
+    if (rotation > 3) rotation = 3;
   }
 
   void save() const {
@@ -52,6 +55,7 @@ struct Settings {
     p.putUChar("drillS", drillSeconds);
     p.putBool("sound", sound);
     p.putUChar("bright", brightness);
+    p.putUChar("rot", rotation);
     p.putUChar("autoOff", autoOffMin);
     p.putBool("demo", demoPods);
     p.putUChar("drill", lastDrill);

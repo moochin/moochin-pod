@@ -75,6 +75,7 @@ Every beep is a new shuttle; a **triple beep** means a new level. The score is s
 | Left/right pods | Set which pods are on which side |
 | Sound | Beeps on or off |
 | Brightness | 1 to 4 |
+| Rotate screen | Turns the screen a quarter turn each press (0 to 3; 3 suits the case) |
 | Phone mode | Turns on the hub's own Wi-Fi for a phone (see below) |
 | Find pods again | Forget the pods and search again (e.g. after swapping a pod) |
 | Auto switch-off | Switch off after 5, 10, 15 or 30 minutes unused, or never |
