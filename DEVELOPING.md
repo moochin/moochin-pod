@@ -82,7 +82,7 @@ Each round has one target and, for Colour call and Left/right, decoys (`RoundMod
 ### Beep test
 
 - **Schedule:** `engine/BeepTest.h`. Level 1 is 8.0 km/h, level 2 is 9.0, then +0.5 per level. Shuttles per level are 7, 8, 8, 9, 9, 10, 10, 11, 11, 11, 12, 12, 13, 13, 13, 14, 14, 15, 15, 16, 16. A shuttle takes 72 / km/h seconds.
-- **Engine:** `RoundMode::BeepTest` runs on its own clock. Each shuttle is scheduled from the previous one's end time, not from `now`, so the beeps don't drift whatever the loop timing; a test checks this over all 21 levels. The destination pod is lit for the whole shuttle and turns green when tapped.
+- **Engine:** `RoundMode::BeepTest` runs on its own clock. Each shuttle is scheduled from the previous one's end time, not from `now`, so the beeps don't drift whatever the loop timing; a test checks this over all 21 levels. The destination pod is lit for the whole shuttle and turns green when tapped. Until then `beepPaint()` shows the time left (`beeptest::paceFor()`): blue, amber from 50%, flashing red for the last 25%. The flash dims rather than going off, so a tap never reads as "while off". Shuttle times are hub-measured, because recolouring may restart the pod's timer.
 - **Scoring:** `result.hits` holds shuttles completed, which is the score (`scoreFor()` converts it to level.shuttle); `misses` holds late shuttles.
 - **Modes:** in tap mode, two late shuttles in a row finish the test. In group mode every shuttle counts and Stop finishes the test (not aborted), so it's saved and counts towards personal bests. If the destination pod has dropped out, that shuttle is credited.
 - **Sounds:** `DialUi` composes them on the shuttle beep: one beep, then a triple beep for a new level or a low tone for a late shuttle.

@@ -223,6 +223,67 @@ static void test_dropped_destination_pod_is_credited_in_tap_mode() {
   TEST_ASSERT_EQUAL(2, e.result().hits);
 }
 
+static bool shows(MockPodDriver& pods, uint8_t slot, uint8_t r, uint8_t g, uint8_t b) {
+  const Rgb c = pods.colour(slot);
+  return c.r == r && c.g == g && c.b == b;
+}
+
+static void test_pod_colour_shows_time_left() {
+  MockPodDriver pods;
+  pods.setAutoTap(false);
+  pods.begin(2);
+  pods.connectAllNow();
+  DrillEngine e(pods);
+  const uint32_t go = startBeep(e, false);
+  e.tick(go + 4499);
+  TEST_ASSERT_TRUE(shows(pods, 1, 0, 160, 255));  // blue
+  e.tick(go + 4500);
+  TEST_ASSERT_TRUE(shows(pods, 1, 255, 100, 0));  // amber at half time
+  e.tick(go + 6749);
+  TEST_ASSERT_TRUE(shows(pods, 1, 255, 100, 0));
+  // Last quarter: flashes red, dimming but never off.
+  int changes = 0;
+  uint8_t last = 0;
+  for (uint32_t t = go + 6750; t < go + 9000; t += 10) {
+    e.tick(t);
+    const Rgb c = pods.colour(1);
+    TEST_ASSERT_TRUE(c.r > 0 && c.g == 0 && c.b == 0);
+    TEST_ASSERT_TRUE(pods.lit(1));
+    changes += c.r != last;
+    last = c.r;
+  }
+  TEST_ASSERT_EQUAL(15, changes);  // 2250 ms / 150 ms
+  e.tick(go + 9000);  // beep: old end off, new end starts blue again
+  TEST_ASSERT_FALSE(pods.lit(1));
+  TEST_ASSERT_TRUE(shows(pods, 0, 0, 160, 255));
+}
+
+static void test_time_cue_scales_with_the_level() {
+  for (uint8_t l = 1; l <= beeptest::kLevels; l++) {
+    const uint32_t ms = beeptest::shuttleMs(l);
+    TEST_ASSERT_TRUE(beeptest::paceFor(ms * 51 / 100, ms) == beeptest::Pace::Early);
+    TEST_ASSERT_TRUE(beeptest::paceFor(ms * 49 / 100, ms) == beeptest::Pace::Hurry);
+    TEST_ASSERT_TRUE(beeptest::paceFor(ms * 26 / 100, ms) == beeptest::Pace::Hurry);
+    TEST_ASSERT_TRUE(beeptest::paceFor(ms * 24 / 100, ms) == beeptest::Pace::Sprint);
+  }
+}
+
+static void test_tapped_pod_stays_green_and_time_is_from_the_beep() {
+  MockPodDriver pods;
+  pods.setAutoTap(false);
+  pods.begin(2);
+  pods.connectAllNow();
+  DrillEngine e(pods);
+  const uint32_t go = startBeep(e, true);
+  e.tick(go + 8000);  // flashing red
+  e.onTap(tapOn(1, 120), go + 8100);  // the pod's timer restarted at the flash
+  TEST_ASSERT_EQUAL_UINT32(8100, e.lastHitMs());
+  for (uint32_t t = go + 8100; t < go + 9000; t += 10) {
+    e.tick(t);
+    TEST_ASSERT_TRUE(shows(pods, 1, 0, 255, 0));
+  }
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_speeds_and_shuttle_times);
@@ -237,5 +298,8 @@ int main(int, char**) {
   RUN_TEST(test_stop_in_countdown_is_aborted);
   RUN_TEST(test_completes_all_21_levels);
   RUN_TEST(test_dropped_destination_pod_is_credited_in_tap_mode);
+  RUN_TEST(test_pod_colour_shows_time_left);
+  RUN_TEST(test_time_cue_scales_with_the_level);
+  RUN_TEST(test_tapped_pod_stays_green_and_time_is_from_the_beep);
   return UNITY_END();
 }

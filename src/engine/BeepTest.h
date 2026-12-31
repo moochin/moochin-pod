@@ -34,6 +34,16 @@ inline uint32_t shuttleMs(uint8_t level) {
   return (720000u + v / 2) / v;
 }
 
+// How far through a shuttle the runner should be, shown by the pod's colour.
+// At an even pace he's halfway (10 m to go) when Hurry starts and has 5 m to
+// go when Sprint starts, at every level.
+enum class Pace : uint8_t { Early, Hurry, Sprint };
+inline Pace paceFor(uint32_t remainingMs, uint32_t durationMs) {
+  if (remainingMs * 4 <= durationMs) return Pace::Sprint;
+  if (remainingMs * 2 <= durationMs) return Pace::Hurry;
+  return Pace::Early;
+}
+
 // Shuttles in all levels before `level`.
 inline uint16_t shuttlesBefore(uint8_t level) {
   uint16_t n = 0;

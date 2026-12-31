@@ -61,6 +61,8 @@ In the drills you get 3 seconds per light, or it's a miss. They last **30 second
 
 **The beep test:** put two pods **20 m apart** (the first two connected pods are the ends). Choose **Beep test**, press past the instructions, then pick how to run it:
 
+The lit pod shows how long is left: **blue** at the start, **amber** at half time, then **flashing red** for the last quarter. At an even pace, you should be halfway across when it turns amber and 5 m away when it starts flashing. If you're not, speed up.
+
 - **Tap the pods:** for one runner. Tap or kick the lit pod when you get there; it turns **green** if you made it before the beep. Not getting there in time is a warning (low tone). **Two late in a row ends the test**, as in the official rules.
 - **Group, no taps:** for a few of you at once. The pods just swap with each beep; press the Dial (or Stop on the phone) when you're done.
 
