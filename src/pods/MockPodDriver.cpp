@@ -70,7 +70,10 @@ void MockPodDriver::tick(uint32_t now) {
       t.podMs = p.tapAt - p.litAt;  // like a real pod: measured from when it lit
       t.hubMillis = now;
       p.tapAt = 0;
-      if (p.offOnTap) p.lit = false;
+      if (p.offOnTap)
+        p.lit = false;
+      else if (autoTap_ && retap_)
+        p.tapAt = now + 600 + rand32() % 3000;
       const uint8_t cap = sizeof(queue_) / sizeof(queue_[0]);
       if (qLen_ < cap) {
         queue_[(qHead_ + qLen_) % cap] = t;

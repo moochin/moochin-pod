@@ -74,6 +74,14 @@ static void buildStatus(String& out) {
 
 // ------------------------------------------------------------------ phone page
 
+// Territory: both teams' points and steals.
+static void addTeams(JsonObject o) {
+  o["red"] = engine->teamPoints(0);
+  o["blue"] = engine->teamPoints(1);
+  o["redSteals"] = engine->steals(0);
+  o["blueSteals"] = engine->steals(1);
+}
+
 // Everything the phone page shows, sent over the WebSocket.
 static void buildState(String& out) {
   const uint32_t now = millis();
@@ -92,14 +100,22 @@ static void buildState(String& out) {
     d["name"] = drills::byIndex(i, 0).name;
     d["desc"] = drills::description(i);
     const DrillConfig cfg = drills::byIndex(i, 0);
-    d["metric"] = cfg.mode == RoundMode::BeepTest ? "beep" : cfg.pb == PbMetric::MostHits ? "hits" : "avg";
+    d["minPods"] = cfg.minPods;
+    d["metric"] = cfg.mode == RoundMode::BeepTest    ? "beep"
+                  : cfg.mode == RoundMode::Territory ? "territory"
+                  : cfg.mode == RoundMode::LastPod   ? "lasted"
+                  : cfg.pb == PbMetric::MostHits ? "hits" : "avg";
     d["decoys"] = drills::hasDecoys(cfg);
   }
   doc["leftMask"] = ui->leftMask();
   doc["beepTaps"] = settings.beepTaps;
-  doc["seconds"] = settings.drillSeconds;
+  const bool territory = ui->selectedDrill() == drills::kTerritoryIndex;  // has its own lengths
+  doc["seconds"] = territory ? settings.territorySeconds : settings.drillSeconds;
   JsonArray so = doc["secondsOptions"].to<JsonArray>();
-  for (uint8_t s : Settings::kDrillSecondsOptions) so.add(s);
+  if (territory)
+    for (uint8_t s : Settings::kTerritorySecondsOptions) so.add(s);
+  else
+    for (uint8_t s : Settings::kDrillSecondsOptions) so.add(s);
   doc["player"] = settings.player;
   JsonArray pl = doc["players"].to<JsonArray>();
   char name[players::kNameLen];
@@ -146,6 +162,18 @@ static void buildState(String& out) {
       run["shuttleMs"] = engine->shuttleDurationMs();
       run["reached"] = engine->shuttleReached();
       run["metres"] = engine->beepRun() * beeptest::kShuttleMetres;
+    } else if (engine->isTerritory()) {
+      run["game"] = "territory";
+      addTeams(run);
+      run["redPods"] = engine->redMask();
+      run["inPlay"] = engine->gameMask();
+    } else if (engine->isLastPod()) {
+      run["game"] = "lastpod";
+      run["elapsedMs"] = engine->elapsedMs(now);
+      run["podsLeft"] = engine->podsLeft();
+      run["inPlay"] = engine->gameMask();
+      run["callLeftMs"] = engine->callRemainingMs(now);
+      run["limitMs"] = engine->callLimitMs();
     }
   } else if (ph == DrillPhase::Finished) {
     JsonObject res = doc["result"].to<JsonObject>();
@@ -164,6 +192,12 @@ static void buildState(String& out) {
       res["level"] = sc.level;
       res["shuttle"] = sc.shuttle;
       res["metres"] = r.hits * beeptest::kShuttleMetres;
+    } else if (engine->isTerritory()) {
+      res["game"] = "territory";
+      addTeams(res);
+    } else if (engine->isLastPod()) {
+      res["game"] = "lastpod";
+      res["lastedMs"] = r.durationMs;
     }
     JsonArray rp = res["pods"].to<JsonArray>();
     for (uint8_t i = 0; i < pods->maxPods() && i < DrillResult::kMaxPods; i++) {
@@ -248,11 +282,17 @@ static void handlePhoneCommands(uint32_t now) {
   const DrillResult& r = engine->result();
   static uint16_t lastRun = 0;
   static bool lastReached = false;
+  static uint16_t lastShots = 0;
+  static int8_t lastCalled = -1;
+  const int8_t called = engine->isLastPod() ? engine->litPod() : -1;
   const bool eventChange = ph != lastPhase || r.hits != lastHits || r.misses != lastMisses ||
                            engine->beepRun() != lastRun || engine->shuttleReached() != lastReached ||
+                           r.shotCount != lastShots || called != lastCalled ||
                            (ph == DrillPhase::Countdown && now - lastPush > 300);
   lastRun = engine->beepRun();
   lastReached = engine->shuttleReached();
+  lastShots = r.shotCount;
+  lastCalled = called;
   if (phone.takeNewClient() || changed || eventChange || now - lastPush > (active ? 1000u : 2000u)) {
     lastPush = now;
     lastPhase = ph;
@@ -328,7 +368,7 @@ static void saveSession(const DrillConfig& cfg, const DrillResult& r, bool pb) {
   info.player = settings.player;
   info.playerName = name;
   info.drillIndex = ui->selectedDrill();
-  info.seconds = settings.drillSeconds;
+  info.seconds = engine->isGame() ? (uint8_t)(cfg.durationMs / 1000) : settings.drillSeconds;
   info.pb = pb;
   info.demo = settings.demoPods;
   if (!results::save(info, cfg, r)) ESP_LOGW(TAG, "session not saved");
@@ -384,6 +424,7 @@ void loop() {
   phone.loop();
   const uint32_t now = millis();
 
+  mockPods.setRetap(engine->isGame() && ui->drillActive());
   pods->tick(now);
   PodTap tap;
   while (pods->pollTap(tap)) {

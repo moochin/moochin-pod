@@ -14,7 +14,7 @@ constexpr uint16_t kMinHitsForAverage = 5;
 // Returns true (and stores it) if `r` beats this player's best for this
 // drill and length.
 inline bool checkAndStore(uint8_t player, const DrillConfig& cfg, const DrillResult& r) {
-  if (r.aborted || r.hits == 0) return false;
+  if (cfg.pb == PbMetric::None || r.aborted || r.hits == 0) return false;
   char key[16];
   // NVS keys max 15 chars: "<id8>_<seconds>_<player>"
   snprintf(key, sizeof(key), "%.8s_%lu_%u", cfg.id, (unsigned long)(cfg.durationMs / 1000), player);
@@ -29,7 +29,7 @@ inline bool checkAndStore(uint8_t player, const DrillConfig& cfg, const DrillRes
       beat = best == 0 || value < best;
     }
   } else {
-    value = r.hits;
+    value = cfg.pb == PbMetric::LongestTime ? r.durationMs : r.hits;
     beat = value > best;
   }
   if (beat) p.putUInt(key, value);

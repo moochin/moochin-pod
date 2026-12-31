@@ -16,7 +16,9 @@ const base = {
     { name: 'Sequence', desc: 'Pods light in order 1, 2, 3... for circuits.', metric: 'hits', decoys: false },
     { name: 'Colour call', desc: 'Green and red light together. Hit green. Red is a decoy.', metric: 'avg', decoys: true },
     { name: 'Left / right', desc: 'Blue = hit the left pod, yellow = hit the right pod.', metric: 'avg', decoys: true },
-    { name: 'Beep test', desc: '20 m shuttles between two pods. Beat the beep; it gets faster every level.', metric: 'beep', decoys: false }],
+    { name: 'Beep test', desc: '20 m shuttles between two pods. Beat the beep; it gets faster every level.', metric: 'beep', minPods: 2, decoys: false },
+    { name: 'Territory', desc: 'Red v blue. Tap a pod to steal it. A point for every second you hold each pod.', metric: 'territory', minPods: 2, decoys: false },
+    { name: 'Last pod standing', desc: 'Tap the flashing pod in time or it goes out for good. It gets faster. How long can you last?', metric: 'lasted', minPods: 2, decoys: false }],
   leftMask: 3,
   version: 'v1.0.0',
   settings: { sound: true, bright: 2, autoOff: 15, autoOffOptions: [5, 10, 15, 30, 0], pods: 4, demo: false },
@@ -38,6 +40,8 @@ const srv = http.createServer((req, res) => {
     for (let i = 0; i < 12; i++) sessions.push({ id: 40 - i, time: `2026-11-${String(27 - i).padStart(2, '0')} 17:${10 + i}`, player: 0,
       drill: i % 4 === 1 ? 5 : i % 3 === 0 ? 3 : 0, sec: 30, hits: 20 + (i % 5), misses: i % 3, mistakes: i % 3 === 0 ? 2 : 0,
       avg: 420 + i * 9 + (i % 2) * 25, best: 280 + i * 3, aborted: i === 4, pb: i === 0, demo: i === 7 });
+    sessions.unshift({ id: 43, time: '2026-11-28 17:20', player: 0, drill: 6, sec: 60, hits: 131, misses: 109, mistakes: 0, avg: 0, best: 0, dur: 60000, aborted: false, pb: false, demo: false });
+    for (let i = 0; i < 2; i++) sessions.unshift({ id: 44 + i, time: `2026-11-28 17:3${i}`, player: 0, drill: 7, sec: 0, hits: 21 + i, misses: 4, mistakes: 0, avg: 900, best: 610, dur: 41250 + i * 6100, aborted: false, pb: i === 1, demo: false });
     return res.end(JSON.stringify({ sessions }));
   }
   if (req.url === '/api/status') {
@@ -107,6 +111,28 @@ srv.listen(0, async () => {
     await p.click('#historyBtn'); await p.waitForTimeout(400);
     await p.click('[data-hdrill="5"]'); await p.waitForTimeout(200);
     await p.screenshot({ path: `${out}/16-beep-history-${scheme}.png` });
+    await p.click('#histBack'); await p.waitForTimeout(200);
+    // Territory and Last pod standing: home, running, results, history
+    const shot = (n) => p.screenshot({ path: `${out}/${n}-${scheme}.png`, fullPage: true });
+    push({ ...base, drill: 6, seconds: 60, secondsOptions: [30, 45, 60, 90, 120] }); await p.waitForTimeout(200);
+    await shot('17-territory-home');
+    if (scheme === 'light') { await p.click('[data-sec="90"]'); await p.click('#startBtn'); }
+    push({ ...base, drill: 6, phase: 'running', run: { game: 'territory', hits: 0, misses: 0, lastMs: 0, avgMs: 0, remainingMs: 21000, durationMs: 60000, lit: -1,
+      red: 131, blue: 109, redSteals: 9, blueSteals: 8, redPods: 5, inPlay: 15 } });
+    await p.waitForTimeout(400); await shot('18-territory-running');
+    if (await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) errors.push('Territory score too wide');
+    push({ ...base, drill: 6, phase: 'finished', result: { game: 'territory', hits: 131, misses: 109, red: 131, blue: 109, redSteals: 14, blueSteals: 12, aborted: false, pb: false, pods: [] } });
+    await p.waitForTimeout(200); await shot('19-territory-results');
+    push({ ...base, drill: 7, phase: 'running', run: { game: 'lastpod', hits: 11, misses: 1, lastMs: 1240, avgMs: 1400, remainingMs: 0, durationMs: 0, lit: 1,
+      elapsedMs: 28400, podsLeft: 3, inPlay: 7, callLeftMs: 1900, limitMs: 2400 } });
+    await p.waitForTimeout(400); await shot('20-lastpod-running');
+    push({ ...base, drill: 7, phase: 'finished', result: { game: 'lastpod', hits: 22, misses: 4, avgMs: 905, bestMs: 610, lastedMs: 47350, aborted: false, pb: true, pods: [] } });
+    await p.waitForTimeout(200); await shot('21-lastpod-results');
+    push({ ...base, drill: 7 }); await p.waitForTimeout(200);
+    if (await p.isVisible('#lengths')) errors.push('Last pod standing should have no length');
+    await p.click('#historyBtn'); await p.waitForTimeout(400);
+    await p.click('[data-hdrill="7"]'); await p.waitForTimeout(200); await shot('22-lastpod-history');
+    await p.click('[data-hdrill="6"]'); await p.waitForTimeout(200);
     await p.click('#histBack'); await p.waitForTimeout(200);
     push({ ...base }); await p.waitForTimeout(200);
     await p.click('#settingsBtn'); await p.waitForTimeout(200);

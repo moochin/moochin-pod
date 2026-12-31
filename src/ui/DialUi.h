@@ -1,6 +1,7 @@
 // On-Dial user interface: everything works with the knob and a press.
 //
-//   Home      turn = choose drill, press = start, hold 3 s = menu
+//   Home      turn = choose drill, press = how to play, hold 3 s = menu
+//   HowTo     what the drill is; press = start, turn = back
 //   Countdown big 3-2-1 with beeps (press = cancel)
 //   Running   hits, last reaction, ring of time left (press = stop)
 //   Results   turn = per-pod pages, press = back to home
@@ -60,7 +61,7 @@ class DialUi {
   uint8_t leftMask() const;
 
  private:
-  enum class Screen : uint8_t { Home, Countdown, Running, Results, Menu, ConfirmOff, AutoOffWarn, PhoneQr, Groups, Updating, BeepChoice };
+  enum class Screen : uint8_t { Home, Countdown, Running, Results, Menu, ConfirmOff, AutoOffWarn, PhoneQr, Groups, Updating, BeepChoice, TimeChoice, HowTo };
   enum MenuItem : uint8_t {
     kBack, kPlayer, kDrillLength, kGroups, kSound, kBrightness, kRotate, kPhone, kRescan, kAutoOff, kDemo, kShutDown, kMenuCount
   };
@@ -69,7 +70,7 @@ class DialUi {
   void handleInput(uint32_t now);
   void handleEngineEvents(uint32_t now);
   void handleAutoOff(uint32_t now);
-  void startDrill(uint32_t now, bool skipBeepChoice = false);
+  void startDrill(uint32_t now, bool skipChoice = false);
   void activateMenuItem(uint32_t now);
   void shutDown();
 
@@ -94,6 +95,14 @@ class DialUi {
   void drawBeepRunning();
   void updateBeepRunning(uint32_t now, bool force);
   void drawBeepResults();
+  void drawHowTo();
+  void drawTimeChoice(bool full = true);
+  void drawTerritoryRunning();
+  void updateTerritoryRunning(uint32_t now, bool force);
+  void drawTerritoryResults();
+  void drawLastPodRunning();
+  void updateLastPodRunning(uint32_t now, bool force);
+  void drawLastPodResults();
   void showGroupsOnPods();
   void endGroupSetup(bool save);
   void menuLabel(uint8_t item, char* label, size_t ln, char* value, size_t vn);
@@ -131,4 +140,6 @@ class DialUi {
   bool beepChoiceTaps_ = true;   // highlighted option on the choice screen
   bool beepLevelUp_ = false;     // sound cues composed on the shuttle beep
   bool beepWarned_ = false;
+  uint32_t shownSecs_ = 0;       // Territory / Last pod: clock as drawn
+  uint8_t shownGameMask_ = 0;
 };

@@ -54,12 +54,34 @@ inline DrillConfig beepTest(bool taps) {
                 PickMode::Sequence, Rgb{0, 160, 255}, PbMetric::MostHits};
   c.mode = RoundMode::BeepTest;
   c.beepTaps = taps;
+  c.minPods = 2;
   return c;
 }
 
-constexpr uint8_t kCount = 6;
+// Territory: red v blue. Every tap swaps a pod's colour; each pod earns its
+// owner a point per second. Most points when the time runs out wins.
+inline DrillConfig territory(uint32_t durationMs) {
+  DrillConfig c{"territory", "Territory", DrillIcon::Territory, durationMs, 0, 0, 0, 0,
+                PickMode::Random, Rgb{255, 255, 255}, PbMetric::None};
+  c.mode = RoundMode::Territory;
+  c.minPods = 2;
+  return c;
+}
+
+// Last pod standing: all pods lit, one flashes: tap it within 5 s or it's
+// out for good. The limit shrinks every time. Score = how long you last.
+inline DrillConfig lastPod() {
+  DrillConfig c{"lastpod", "Last pod standing", DrillIcon::LastPod, 0, 0, 300, 900, 5000,
+                PickMode::Random, Rgb{255, 140, 0}, PbMetric::LongestTime};
+  c.mode = RoundMode::LastPod;
+  c.minPods = 2;
+  return c;
+}
+
+constexpr uint8_t kCount = 8;
 constexpr uint8_t kLeftRightIndex = 4;
 constexpr uint8_t kBeepTestIndex = 5;
+constexpr uint8_t kTerritoryIndex = 6;
 
 // Default split when no groups have been set: first half of the pods left.
 inline uint8_t defaultLeftMask(uint8_t pods) {
@@ -70,6 +92,8 @@ inline uint8_t defaultLeftMask(uint8_t pods) {
 
 inline DrillConfig byIndex(uint8_t i, uint32_t durationMs, uint8_t leftMask = 0x03, bool beepTaps = true) {
   switch (i % kCount) {
+    case 7: return lastPod();
+    case 6: return territory(durationMs);
     case 5: return beepTest(beepTaps);
     case 1: return sprint(durationMs);
     case 2: return sequence(durationMs);
@@ -87,8 +111,28 @@ inline const char* description(uint8_t i) {
     case 3: return "Green and red light together. Hit green. Red is a decoy.";
     case 4: return "Blue = hit the left pod, yellow = hit the right pod.";
     case 5: return "20 m shuttles between two pods. Beat the beep; it gets faster every level.";
+    case 6: return "Red v blue. Tap a pod to steal it. A point for every second you hold each pod.";
+    case 7: return "Tap the flashing pod in time or it goes out for good. It gets faster. How long can you last?";
     default: return "Hit the pod that lights. Random gaps, never the same pod twice.";
   }
+}
+
+// How to play, shown on the Dial before a drill starts: four short lines
+// that fit the round screen (at most kHowToChars each).
+constexpr uint8_t kHowToLines = 4;
+constexpr uint8_t kHowToChars = 23;
+inline const char* howTo(uint8_t i, uint8_t line) {
+  static const char* const text[kCount][kHowToLines] = {
+      {"One pod lights up.", "Hit it fast. Another", "one lights after", "a random wait."},
+      {"Hit the lit pod.", "The next one lights", "straight away. Get as", "many as you can."},
+      {"Pods light in order:", "1, 2, 3 and so on.", "Hit each one and", "move to the next."},
+      {"Two pods light up.", "Hit the green one.", "Red is a trap, so", "leave it alone."},
+      {"Two pods light up.", "Blue: hit the left.", "Yellow: hit the right.", "Set sides in the menu."},
+      {"Put 2 pods 20 m apart.", "Run to the lit pod", "before the beep.", "It keeps speeding up."},
+      {"Red v blue. Tap a pod", "to steal it. You score", "every second for", "each pod you hold."},
+      {"All pods start lit.", "Tap the flashing one", "in time or it goes out.", "It keeps speeding up."},
+  };
+  return text[i % kCount][line % kHowToLines];
 }
 
 // Drills that have decoys, so "wrong pod" mistakes are worth showing.

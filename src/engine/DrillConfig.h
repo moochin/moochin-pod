@@ -17,15 +17,19 @@ enum class RoundMode : uint8_t {
   LeftRight,   // one pod on each side, both in the cue colour:
                // blue = hit the LEFT one, yellow = hit the RIGHT one
   BeepTest,    // 20 m shuttles between two pods, timed by the beep test schedule
+  Territory,   // two players: every tap swaps a pod between red and blue
+  LastPod,     // all pods lit; tap the flashing one in time or it goes out
 };
 
 // How a session is judged a personal best.
 enum class PbMetric : uint8_t {
   LowestAverage,  // faster average reaction (needs a minimum number of hits)
   MostHits,       // more hits in the same time
+  LongestTime,    // lasted longer (Last pod standing)
+  None,           // no personal bests (two-player games)
 };
 
-enum class DrillIcon : uint8_t { Target, Sprint, Sequence, ColourCall, LeftRight, BeepTest };
+enum class DrillIcon : uint8_t { Target, Sprint, Sequence, ColourCall, LeftRight, BeepTest, Territory, LastPod };
 
 struct DrillConfig {
   const char* id;    // stable key for personal bests and history, e.g. "reaction"
@@ -43,8 +47,13 @@ struct DrillConfig {
   Rgb decoyColour = {255, 0, 0};
   uint8_t leftMask = 0;  // LeftRight: bit i set = pod i is on the left
   bool beepTaps = true;  // BeepTest: tap the pod at each end (false = group, no taps)
+  uint8_t minPods = 1;   // won't start with fewer connected
 };
 
 // Left/right cue colours.
 constexpr Rgb kCueLeft{0, 80, 255};    // blue
 constexpr Rgb kCueRight{255, 200, 0};  // yellow
+
+// Territory team colours.
+constexpr Rgb kTeamRed{255, 0, 0};
+constexpr Rgb kTeamBlue{0, 0, 255};

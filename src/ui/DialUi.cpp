@@ -134,7 +134,17 @@ void DialUi::handleInput(uint32_t now) {
         board_.beep(3000, 8);
         dirty_ = true;
       } else if (press) {
+        board_.beep(2000, 30);
+        go(Screen::HowTo);
+      }
+      break;
+
+    case Screen::HowTo:
+      if (press) {
         startDrill(now);
+      } else if (turn || hold) {
+        board_.beep(3000, 8);
+        go(Screen::Home);
       }
       break;
 
@@ -152,7 +162,7 @@ void DialUi::handleInput(uint32_t now) {
         menuSel_ = kBack;
         go(Screen::Menu);
       } else if (turn) {
-        uint8_t pages = engine_.isBeepTest() ? 1 : 1 + pods_.maxPods();
+        uint8_t pages = engine_.isBeepTest() || engine_.isGame() ? 1 : 1 + pods_.maxPods();
         resultsPage_ = (uint8_t)((resultsPage_ + pages + (turn % pages)) % pages);
         board_.beep(3000, 8);
         dirty_ = true;
@@ -206,6 +216,24 @@ void DialUi::handleInput(uint32_t now) {
       }
       break;
 
+    case Screen::TimeChoice:
+      if (turn) {
+        constexpr int n = sizeof(Settings::kTerritorySecondsOptions);
+        int i = 0;
+        while (i < n - 1 && Settings::kTerritorySecondsOptions[i] < settings_.territorySeconds) i++;
+        i += turn;
+        i = i < 0 ? 0 : i >= n ? n - 1 : i;  // stops at each end
+        settings_.territorySeconds = Settings::kTerritorySecondsOptions[i];
+        board_.beep(3000, 8);
+        drawTimeChoice(false);
+      } else if (press) {
+        settings_.save();
+        startDrill(now, true);
+      } else if (hold) {
+        go(Screen::Home);
+      }
+      break;
+
     case Screen::Groups:
       if (press) endGroupSetup(true);
       if (hold) endGroupSetup(false);
@@ -213,18 +241,27 @@ void DialUi::handleInput(uint32_t now) {
   }
 }
 
-void DialUi::startDrill(uint32_t now, bool skipBeepChoice) {
+void DialUi::startDrill(uint32_t now, bool skipChoice) {
   const bool beep = drill_ == drills::kBeepTestIndex;
-  if (pods_.connectedCount() < (beep ? 2 : 1)) {
-    snprintf(hint_, sizeof(hint_), beep ? "Beep test needs 2 pods" : "No pods connected yet");
+  const uint8_t need = currentDrill().minPods;
+  if (pods_.connectedCount() < need) {
+    if (need > 1)
+      snprintf(hint_, sizeof(hint_), "Needs %u pods", need);
+    else
+      snprintf(hint_, sizeof(hint_), "No pods connected yet");
     hintUntil_ = now + 2500;
     board_.play({{400, 120}, {0, 60}, {300, 160}});
     if (screen_ != Screen::Home) go(Screen::Home);
     dirty_ = true;
     return;
   }
+  // Territory: set the time first.
+  if (drill_ == drills::kTerritoryIndex && !skipChoice) {
+    go(Screen::TimeChoice);
+    return;
+  }
   // Beep test: choose tap the pods / group (no taps) first.
-  if (beep && !skipBeepChoice) {
+  if (beep && !skipChoice) {
     beepChoiceTaps_ = settings_.beepTaps;
     go(Screen::BeepChoice);
     return;
@@ -234,14 +271,15 @@ void DialUi::startDrill(uint32_t now, bool skipBeepChoice) {
   if (engine_.start(cfg, now)) {
     resultsPage_ = 0;
     resultsPb_ = false;
-    ESP_LOGI(TAG, "start %s, %u s, player %u (%s)", cfg.name, settings_.drillSeconds, settings_.player + 1,
+    ESP_LOGI(TAG, "start %s, %u s, player %u (%s)", cfg.name, (unsigned)(cfg.durationMs / 1000), settings_.player + 1,
              playerName_);
     go(Screen::Countdown);
   }
 }
 
 DrillConfig DialUi::currentDrill() const {
-  return drills::byIndex(drill_, (uint32_t)settings_.drillSeconds * 1000, leftMask(), settings_.beepTaps);
+  const uint8_t s = drill_ == drills::kTerritoryIndex ? settings_.territorySeconds : settings_.drillSeconds;
+  return drills::byIndex(drill_, (uint32_t)s * 1000, leftMask(), settings_.beepTaps);
 }
 
 uint8_t DialUi::leftMask() const {
@@ -285,6 +323,8 @@ void DialUi::handleEngineEvents(uint32_t now) {
         break;
       case DrillEventType::Hit:
         ESP_LOGI(TAG, "hit pod %u %lu ms", ev.slot + 1, (unsigned long)ev.ms);
+        if (engine_.isTerritory()) board_.beep(ev.n == 0 ? 900 : 1700, 90);  // low = red's, high = blue's
+        if (engine_.isLastPod()) board_.beep(2000, 40);
         updateRunning(now, true);
         break;
       case DrillEventType::Miss:
@@ -293,7 +333,10 @@ void DialUi::handleEngineEvents(uint32_t now) {
           beepWarned_ = true;  // sounded with the next shuttle beep
           break;
         }
-        board_.play({{440, 80}, {0, 50}, {440, 80}});
+        if (engine_.isLastPod())
+          board_.play({{500, 150}, {300, 400}});  // that pod is out
+        else
+          board_.play({{440, 80}, {0, 50}, {440, 80}});
         updateRunning(now, true);
         break;
       case DrillEventType::Mistake:
@@ -521,6 +564,8 @@ void DialUi::drawFull() {
     case Screen::Groups: drawGroups(); break;
     case Screen::Updating: showUpdate(updatePct_); break;
     case Screen::BeepChoice: drawBeepChoice(); break;
+    case Screen::TimeChoice: drawTimeChoice(); break;
+    case Screen::HowTo: drawHowTo(); break;
   }
 }
 
@@ -534,8 +579,15 @@ void DialUi::drawPodRing(int radius, int dotR, bool numbers) {
     const float a = (-90.0f + i * 360.0f / n) * DEG_TO_RAD;
     const int x = cx + (int)(radius * cosf(a)), y = cy + (int)(radius * sinf(a));
     const PodStatus st = pods_.status(i);
-    const uint16_t col = st == PodStatus::Connected       ? podColour(i)
-                                                          : idleDotColour(st);
+    uint16_t col = st == PodStatus::Connected ? podColour(i) : idleDotColour(st);
+    // In a game the dots mirror the pods: the team that holds it, or grey
+    // once it's out.
+    if (engine_.phase() == DrillPhase::Running && engine_.isGame()) {
+      if (!(engine_.gameMask() & (1u << i)))
+        col = TFT_DARKGREY;
+      else if (st == PodStatus::Connected && engine_.isTerritory())
+        col = engine_.teamOf(i) == 0 ? rgb(255, 40, 40) : rgb(40, 110, 255);
+    }
     d.fillCircle(x, y, dotR + 3, TFT_BLACK);
     d.fillCircle(x, y, dotR, col);
     if (engine_.litPod() == (int8_t)i) d.drawCircle(x, y, dotR + 2, TFT_WHITE);
@@ -570,6 +622,21 @@ void DialUi::drawIcon(DrillIcon icon, int cx, int cy, uint16_t c) {
     case DrillIcon::LeftRight:
       d.fillTriangle(cx - 30, cy, cx - 8, cy - 16, cx - 8, cy + 16, rgb(kCueLeft.r, kCueLeft.g, kCueLeft.b));
       d.fillTriangle(cx + 30, cy, cx + 8, cy - 16, cx + 8, cy + 16, rgb(kCueRight.r, kCueRight.g, kCueRight.b));
+      break;
+    case DrillIcon::Territory:  // two red, two blue
+      d.fillCircle(cx - 11, cy - 11, 9, rgb(255, 40, 40));
+      d.fillCircle(cx + 11, cy - 11, 9, rgb(40, 110, 255));
+      d.fillCircle(cx - 11, cy + 11, 9, rgb(40, 110, 255));
+      d.fillCircle(cx + 11, cy + 11, 9, rgb(255, 40, 40));
+      break;
+    case DrillIcon::LastPod:  // three out, one lit
+      for (int k = 0; k < 4; k++) {
+        const int x = cx - 33 + k * 22;
+        if (k == 2)
+          d.fillCircle(x, cy, 10, c);
+        else
+          d.drawCircle(x, cy, 8, TFT_DARKGREY);
+      }
       break;
     case DrillIcon::BeepTest:
       d.fillCircle(cx - 24, cy, 8, c);
@@ -615,14 +682,16 @@ void DialUi::drawHomeCentre() {
 
   d.setFont(kLarge);
   d.setTextColor(TFT_WHITE);
-  d.drawString(cfg.name, cx, cy + 12);
+  d.drawString(cfg.mode == RoundMode::LastPod ? "Last pod" : cfg.name, cx, cy + 12);  // the full name is too wide
 
   d.setFont(kSmall);
   d.setTextColor(TFT_LIGHTGREY);
   if (drill_ == drills::kBeepTestIndex)
     snprintf(buf, sizeof(buf), "2 pods, 20 m apart");
+  else if (cfg.mode == RoundMode::LastPod)
+    snprintf(buf, sizeof(buf), "Keep them all lit");
   else
-    snprintf(buf, sizeof(buf), "%u seconds", settings_.drillSeconds);
+    snprintf(buf, sizeof(buf), "%u seconds", (unsigned)(cfg.durationMs / 1000));
   d.drawString(buf, cx, cy + 38);
 
   // Bottom hint line
@@ -653,7 +722,7 @@ uint16_t DialUi::homeHint(char* buf, size_t n) const {
       snprintf(buf, n, "Finding pods...");
     return TFT_ORANGE;
   }
-  snprintf(buf, n, "Press to start");
+  snprintf(buf, n, "Press to choose");
   return TFT_GREEN;
 }
 
@@ -711,6 +780,14 @@ void DialUi::drawRunning() {
     drawBeepRunning();
     return;
   }
+  if (engine_.isTerritory()) {
+    drawTerritoryRunning();
+    return;
+  }
+  if (engine_.isLastPod()) {
+    drawLastPodRunning();
+    return;
+  }
   M5GFX& d = board_.display();
   const int cx = board_.width() / 2, cy = board_.height() / 2;
   d.startWrite();
@@ -731,6 +808,14 @@ void DialUi::updateRunning(uint32_t now, bool force) {
     return;
   }
   lastRunDraw_ = now;
+  if (engine_.isTerritory()) {
+    updateTerritoryRunning(now, force);
+    return;
+  }
+  if (engine_.isLastPod()) {
+    updateLastPodRunning(now, force);
+    return;
+  }
   M5GFX& d = board_.display();
   const int cx = board_.width() / 2, cy = board_.height() / 2;
   const DrillConfig& cfg = engine_.config();
@@ -787,6 +872,14 @@ void DialUi::updateRunning(uint32_t now, bool force) {
 void DialUi::drawResults() {
   if (engine_.isBeepTest()) {
     drawBeepResults();
+    return;
+  }
+  if (engine_.isTerritory()) {
+    drawTerritoryResults();
+    return;
+  }
+  if (engine_.isLastPod()) {
+    drawLastPodResults();
     return;
   }
   M5GFX& d = board_.display();
@@ -957,7 +1050,7 @@ void DialUi::selectDrill(uint8_t i) {
   drill_ = i;
   settings_.lastDrill = i;
   settings_.save();
-  if (screen_ == Screen::Home) dirty_ = true;
+  if (screen_ == Screen::Home || screen_ == Screen::HowTo) dirty_ = true;
 }
 
 void DialUi::selectPlayer(uint8_t i) {
@@ -969,6 +1062,15 @@ void DialUi::selectPlayer(uint8_t i) {
 
 void DialUi::setDrillSeconds(uint8_t seconds) {
   if (drillActive()) return;
+  if (drill_ == drills::kTerritoryIndex) {  // has its own lengths
+    for (uint8_t s : Settings::kTerritorySecondsOptions) {
+      if (s != seconds) continue;
+      settings_.territorySeconds = s;
+      settings_.save();
+      if (screen_ == Screen::Home || screen_ == Screen::TimeChoice) dirty_ = true;
+    }
+    return;
+  }
   for (uint8_t s : Settings::kDrillSecondsOptions) {
     if (s == seconds) {
       settings_.drillSeconds = s;
@@ -991,8 +1093,9 @@ bool DialUi::startSelected(uint32_t now, int taps) {
     settings_.beepTaps = taps != 0;
     settings_.save();
   }
-  // The phone has already asked tap / group, so skip the Dial's question.
-  startDrill(now, taps >= 0);
+  // The phone has already asked tap / group or the game length, so skip the
+  // Dial's question.
+  startDrill(now, taps >= 0 || drill_ == drills::kTerritoryIndex);
   return drillActive();
 }
 
@@ -1254,6 +1357,264 @@ void DialUi::drawBeepResults() {
   else
     snprintf(buf, sizeof(buf), "%u shuttles", r.hits);
   d.drawString(buf, cx, cy + 68);
+  d.setFont(&fonts::Font0);
+  d.setTextColor(TFT_DARKGREY);
+  d.drawString("press: done", cx, cy + 90);
+  d.endWrite();
+  pbBlinkAt_ = 0;
+}
+
+// ------------------------------------------------------------------ how to play
+
+void DialUi::drawHowTo() {
+  M5GFX& d = board_.display();
+  const int cx = board_.width() / 2, cy = board_.height() / 2;
+  const DrillConfig cfg = currentDrill();
+  d.startWrite();
+  d.fillScreen(TFT_BLACK);
+  d.setTextDatum(middle_center);
+  d.setFont(kMedium);
+  if (d.textWidth(cfg.name) > 165) d.setFont(kSmall);  // the screen is narrow up here
+  d.setTextColor(TFT_CYAN);
+  d.drawString(cfg.name, cx, cy - 72);
+  d.setFont(kSmall);
+  d.setTextColor(TFT_WHITE);
+  for (uint8_t i = 0; i < drills::kHowToLines; i++) d.drawString(drills::howTo(drill_, i), cx, cy - 38 + i * 23);
+  d.setTextColor(TFT_GREEN);
+  // Beep test and Territory ask one more question first.
+  const bool more = drill_ == drills::kBeepTestIndex || drill_ == drills::kTerritoryIndex;
+  d.drawString(more ? "Press to go on" : "Press to start", cx, cy + 64);
+  d.setFont(&fonts::Font2);
+  d.setTextColor(TFT_LIGHTGREY);
+  d.drawString("turn = back", cx, cy + 88);
+  d.endWrite();
+}
+
+// ------------------------------------------------------------------ territory
+
+namespace {
+uint16_t redText() { return rgb(255, 70, 70); }
+uint16_t blueText() { return rgb(80, 150, 255); }
+}  // namespace
+
+// Turn to set the time, press to start. full = false: only the number.
+void DialUi::drawTimeChoice(bool full) {
+  M5GFX& d = board_.display();
+  const int cx = board_.width() / 2, cy = board_.height() / 2;
+  d.startWrite();
+  d.setTextDatum(middle_center);
+  if (full) {
+    d.fillScreen(TFT_BLACK);
+    d.setFont(kSmall);
+    d.setTextColor(TFT_LIGHTGREY);
+    d.drawString("Territory", cx, cy - 78);
+    d.drawString("seconds", cx, cy + 22);
+    d.setTextColor(redText());
+    d.drawString("Red", cx - 34, cy - 54);
+    d.setTextColor(blueText());
+    d.drawString("Blue", cx + 34, cy - 54);
+    d.setTextColor(TFT_LIGHTGREY);
+    d.drawString("v", cx - 2, cy - 54);
+    d.setTextColor(TFT_GREEN);
+    d.drawString("Turn, then press", cx, cy + 60);
+  }
+  d.setFont(&fonts::Font7);
+  d.setTextColor(TFT_WHITE, TFT_BLACK);
+  d.setTextPadding(110);
+  d.drawNumber(settings_.territorySeconds, cx, cy - 14);
+  d.setTextPadding(0);
+  d.endWrite();
+}
+
+void DialUi::drawTerritoryRunning() {
+  M5GFX& d = board_.display();
+  const int cx = board_.width() / 2, cy = board_.height() / 2;
+  d.startWrite();
+  d.fillScreen(TFT_BLACK);
+  d.setTextDatum(middle_center);
+  d.setFont(kSmall);
+  d.setTextColor(redText());
+  d.drawString("RED", cx - 44, cy - 14);
+  d.setTextColor(blueText());
+  d.drawString("BLUE", cx + 44, cy - 14);
+  d.endWrite();
+  updateRunning(millis(), true);
+}
+
+void DialUi::updateTerritoryRunning(uint32_t now, bool force) {
+  M5GFX& d = board_.display();
+  const int cx = board_.width() / 2, cy = board_.height() / 2;
+  const uint32_t left = engine_.remainingMs(now);
+  const uint32_t secs = (left + 999) / 1000;
+  char buf[24];
+  d.startWrite();
+  d.setTextDatum(middle_center);
+
+  // Ring: time left.
+  const float split = 270.0f - 360.0f * (float)left / (float)engine_.config().durationMs;
+  if (split > -90.0f) d.fillArc(cx, cy, 110, 119, -90.0f, split, (uint16_t)0x2104);
+  if (split < 270.0f) d.fillArc(cx, cy, 110, 119, split, 270.0f, TFT_WHITE);
+
+  if (force) drawPodRing(94, 7, false);
+
+  if (force || secs != shownSecs_) {
+    // Count the last five seconds down out loud: nobody is watching the Dial.
+    if (secs != shownSecs_ && secs >= 1 && secs <= 5) board_.play({{1200, 60}}, false);
+    shownSecs_ = secs;
+    d.setTextDatum(middle_center);
+    d.setFont(kLarge);
+    d.setTextColor(secs <= 5 ? TFT_ORANGE : TFT_WHITE, TFT_BLACK);
+    d.setTextPadding(80);
+    d.drawNumber(secs, cx, cy - 50);
+
+    const uint16_t red = engine_.teamPoints(0), blue = engine_.teamPoints(1);
+    d.setFont(kHuge);
+    d.setTextPadding(82);
+    d.setTextColor(redText(), TFT_BLACK);
+    d.drawNumber(red, cx - 44, cy + 20);
+    d.setTextColor(blueText(), TFT_BLACK);
+    d.drawNumber(blue, cx + 44, cy + 20);
+
+    d.setFont(kSmall);
+    d.setTextPadding(150);
+    d.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    if (red == blue)
+      snprintf(buf, sizeof(buf), "Level");
+    else
+      snprintf(buf, sizeof(buf), "%s by %u", red > blue ? "Red" : "Blue", red > blue ? red - blue : blue - red);
+    d.drawString(buf, cx, cy + 58);
+    d.setTextPadding(0);
+  }
+  d.endWrite();
+}
+
+void DialUi::drawTerritoryResults() {
+  M5GFX& d = board_.display();
+  const int cx = board_.width() / 2, cy = board_.height() / 2;
+  const DrillResult& r = engine_.result();
+  const uint16_t red = engine_.teamPoints(0), blue = engine_.teamPoints(1);
+  char buf[40];
+  d.startWrite();
+  d.fillScreen(TFT_BLACK);
+  d.setTextDatum(middle_center);
+  d.setFont(kSmall);
+  d.setTextColor(TFT_LIGHTGREY);
+  snprintf(buf, sizeof(buf), "Territory%s", r.aborted ? " (stopped)" : "");
+  d.drawString(buf, cx, cy - 76);
+
+  d.setFont(kLarge);
+  d.setTextColor(red == blue ? (uint16_t)TFT_WHITE : red > blue ? redText() : blueText());
+  d.drawString(red == blue ? "Draw!" : red > blue ? "Red wins!" : "Blue wins!", cx, cy - 40);
+
+  d.setFont(kHuge);
+  d.setTextColor(redText());
+  d.drawNumber(red, cx - 48, cy + 8);
+  d.setTextColor(blueText());
+  d.drawNumber(blue, cx + 48, cy + 8);
+  d.setFont(kSmall);
+  d.setTextColor(TFT_LIGHTGREY);
+  d.drawString("points", cx, cy + 40);
+  d.setTextColor(TFT_WHITE);
+  snprintf(buf, sizeof(buf), "steals %u v %u", engine_.steals(0), engine_.steals(1));
+  d.drawString(buf, cx, cy + 64);
+  d.setFont(&fonts::Font0);
+  d.setTextColor(TFT_DARKGREY);
+  d.drawString("press: done", cx, cy + 90);
+  d.endWrite();
+  pbBlinkAt_ = 0;
+}
+
+// ------------------------------------------------------------------ last pod standing
+
+void DialUi::drawLastPodRunning() {
+  M5GFX& d = board_.display();
+  const int cx = board_.width() / 2, cy = board_.height() / 2;
+  d.startWrite();
+  d.fillScreen(TFT_BLACK);
+  d.setTextDatum(middle_center);
+  d.setFont(kSmall);
+  d.setTextColor(TFT_LIGHTGREY);
+  d.drawString(engine_.config().name, cx, cy - 62);
+  d.drawString("seconds", cx, cy + 24);
+  d.endWrite();
+  updateRunning(millis(), true);
+}
+
+void DialUi::updateLastPodRunning(uint32_t now, bool force) {
+  M5GFX& d = board_.display();
+  const int cx = board_.width() / 2, cy = board_.height() / 2;
+  const uint32_t secs = engine_.elapsedMs(now) / 1000;
+  char buf[32];
+  d.startWrite();
+  d.setTextDatum(middle_center);
+
+  // Ring: time left to tap the flashing pod. Empty between calls.
+  const uint32_t limit = engine_.callLimitMs();
+  const float frac = limit ? (float)engine_.callRemainingMs(now) / (float)limit : 0.0f;
+  const float split = 270.0f - 360.0f * frac;
+  if (split > -90.0f) d.fillArc(cx, cy, 110, 119, -90.0f, split, (uint16_t)0x2104);
+  if (split < 270.0f) d.fillArc(cx, cy, 110, 119, split, 270.0f, frac < 0.34f ? TFT_RED : TFT_ORANGE);
+
+  static int8_t shownLit = -2;
+  if (force || shownLit != engine_.litPod() || shownGameMask_ != engine_.gameMask()) {
+    shownLit = engine_.litPod();
+    shownGameMask_ = engine_.gameMask();
+    drawPodRing(94, 7, false);
+    d.setTextDatum(middle_center);
+    d.setFont(kMedium);
+    d.setTextColor(engine_.podsLeft() == 1 ? TFT_ORANGE : TFT_CYAN, TFT_BLACK);
+    d.setTextPadding(140);
+    snprintf(buf, sizeof(buf), engine_.podsLeft() == 1 ? "last pod!" : "%u pods left", engine_.podsLeft());
+    d.drawString(buf, cx, cy + 48);
+    d.setFont(kSmall);
+    d.setTextColor(TFT_LIGHTGREY, TFT_BLACK);
+    snprintf(buf, sizeof(buf), "%lu.%lu s to tap", (unsigned long)(limit / 1000), (unsigned long)(limit % 1000 / 100));
+    d.drawString(buf, cx, cy + 72);
+    d.setTextPadding(0);
+  }
+  if (force || secs != shownSecs_) {
+    shownSecs_ = secs;
+    d.setTextDatum(middle_center);
+    d.setFont(&fonts::Font7);
+    d.setTextColor(TFT_WHITE, TFT_BLACK);
+    d.setTextPadding(120);
+    d.drawNumber(secs, cx, cy - 12);
+    d.setTextPadding(0);
+  }
+  d.endWrite();
+}
+
+void DialUi::drawLastPodResults() {
+  M5GFX& d = board_.display();
+  const int cx = board_.width() / 2, cy = board_.height() / 2;
+  const DrillResult& r = engine_.result();
+  char buf[40];
+  d.startWrite();
+  d.fillScreen(TFT_BLACK);
+  d.setTextDatum(middle_center);
+  d.setFont(kSmall);
+  d.setTextColor(TFT_LIGHTGREY);
+  snprintf(buf, sizeof(buf), "Last pod%s", r.aborted ? " (stopped)" : " standing");
+  d.drawString(buf, cx, cy - 76);
+
+  d.setFont(&fonts::Font7);
+  d.setTextColor(TFT_WHITE);
+  snprintf(buf, sizeof(buf), "%lu.%lu", (unsigned long)(r.durationMs / 1000), (unsigned long)(r.durationMs % 1000 / 100));
+  d.drawString(buf, cx, cy - 34);
+  d.setFont(kSmall);
+  d.setTextColor(TFT_LIGHTGREY);
+  d.drawString("seconds", cx, cy + 6);
+
+  d.setFont(kMedium);
+  d.setTextColor(TFT_CYAN);
+  snprintf(buf, sizeof(buf), "%u taps", r.hits);
+  d.drawString(buf, cx, cy + 34);
+  d.setFont(kSmall);
+  d.setTextColor(TFT_WHITE);
+  if (r.hits) {
+    snprintf(buf, sizeof(buf), "avg %lu  best %lu ms", (unsigned long)r.averageMs(), (unsigned long)r.bestMs);
+    d.drawString(buf, cx, cy + 60);
+  }
   d.setFont(&fonts::Font0);
   d.setTextColor(TFT_DARKGREY);
   d.drawString("press: done", cx, cy + 90);

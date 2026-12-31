@@ -17,11 +17,13 @@ struct Settings {
   uint8_t lastDrill = 0;     // drill shown on the home screen at start
   bool beepTaps = true;      // Beep test: tap the pods (false = group, no taps)
   uint8_t leftMask = 0;      // Left/right drill: pods on the left (bitmask, 0 = not set)
+  uint8_t territorySeconds = 60; // Territory game length
   uint8_t player = 0;        // current profile (0..kPlayers-1); results are logged against it
 
   static constexpr uint8_t kPlayers = 4;
 
   static constexpr uint8_t kDrillSecondsOptions[] = {20, 30, 45, 60};
+  static constexpr uint8_t kTerritorySecondsOptions[] = {30, 45, 60, 90, 120};
   static constexpr uint8_t kAutoOffOptions[] = {5, 10, 15, 30, 0};
 
   void load() {
@@ -39,10 +41,12 @@ struct Settings {
     player = p.getUChar("player", player);
     leftMask = p.getUChar("left", leftMask);
     beepTaps = p.getBool("beepTaps", beepTaps);
+    territorySeconds = p.getUChar("terrS", territorySeconds);
     p.end();
     if (player >= kPlayers) player = 0;
     if (expectedPods < 1 || expectedPods > 6) expectedPods = 4;
     if (drillSeconds < 10 || drillSeconds > 120) drillSeconds = 30;
+    if (territorySeconds < 30 || territorySeconds > 120) territorySeconds = 60;
     if (brightness > 3) brightness = 2;
     if (rotation > 3) rotation = 3;
   }
@@ -62,6 +66,7 @@ struct Settings {
     p.putUChar("player", player);
     p.putUChar("left", leftMask);
     p.putBool("beepTaps", beepTaps);
+    p.putUChar("terrS", territorySeconds);
     p.end();
   }
 

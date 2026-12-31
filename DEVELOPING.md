@@ -19,6 +19,7 @@ src/
   board/Board.*            M5Unified wrapper: knob (quadrature ISR), press, beep queue, power off
   ui/DialUi.*              on-Dial screens: home, countdown, running, results, menu, off
   engine/DrillEngine.*     drill state machine (no Arduino deps, unit tested)
+  engine/Games.cpp         Territory and Last pod standing (part of DrillEngine)
   engine/DrillConfig.h     drill = data; engine/Drills.h = catalogue
   storage/PersonalBests.h  PBs per player/drill/length (NVS)
   storage/Results.*        session history on LittleFS + RAM summaries + CSV export
@@ -36,6 +37,7 @@ tools/page_test/           fake hub + Playwright screenshots of every phone scre
   pods/blazepod_protocol.* pure protocol functions (unit tested)
 test/test_protocol/        Unity tests: checksum, colour, tap parsing
 test/test_engine/          Unity tests: drill engine against MockPodDriver
+test/test_games/           Unity tests: Territory and Last pod standing
 test/test_storage/         Unity tests: session log format round trip
 test/test_beeptest/        Unity tests: beep test schedule and engine
 ```
@@ -84,6 +86,13 @@ Each round has one target and, for Colour call and Left/right, decoys (`RoundMod
 - **Scoring:** `result.hits` holds shuttles completed, which is the score (`scoreFor()` converts it to level.shuttle); `misses` holds late shuttles.
 - **Modes:** in tap mode, two late shuttles in a row finish the test. In group mode every shuttle counts and Stop finishes the test (not aborted), so it's saved and counts towards personal bests. If the destination pod has dropped out, that shuttle is credited.
 - **Sounds:** `DialUi` composes them on the shuttle beep: one beep, then a triple beep for a new level or a low tone for a late shuttle.
+
+### Games: Territory and Last pod standing
+
+Both live in `engine/Games.cpp` and light several pods at once without "off on tap". `gameColour()` says what a pod should show; `paintGame()` writes it and retries if a write failed or the pod dropped out and came back. Only pods connected at "Go" take part.
+
+- **Territory** (`RoundMode::Territory`): pods can't tell who tapped, so every tap swaps the owner. A 500 ms lock per pod ignores a slap that registers twice. Points are pod-seconds; a disconnected pod earns nothing. When it ends, `result.hits` is red's points and `result.misses` is blue's (the CSV has separate `red_points` and `blue_points` columns). Shots log how long the pod had been held. The length is its own setting, `Settings::territorySeconds`.
+- **Last pod standing** (`RoundMode::LastPod`): 5 s for the first call, then 6% less each call, down to 300 ms. The score is `result.durationMs`. Reaction times are hub-measured here, because rewriting the colour to flash the pod may restart its own timer. If the flashing pod drops out it isn't a miss; if every pod still in is gone for 10 s the game is stopped.
 
 ### History storage
 
