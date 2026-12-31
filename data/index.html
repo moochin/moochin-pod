@@ -93,6 +93,8 @@ a.big{color:var(--fg);text-decoration:none;text-align:center;display:flex;align-
 .danger{color:var(--stop)}
 input[type=file]{min-height:auto;padding:12px;border-style:dashed}
 .note{color:var(--dim);font-size:15px;margin:8px 0 0}
+.bar i.half{background:#ff8c00}
+.bar i.last{background:var(--stop)}
 .bar i.reached{background:var(--go)}
 .bar i.beep{transition:none}
 /* Territory team colours: 3:1 or better on both themes at these sizes */
@@ -344,6 +346,7 @@ function renderRun() {
   $('runStats').hidden = !!r.beep || !!r.game;
   $('runHits').classList.toggle('versus', r.game === 'territory');
   $('runBar').classList.toggle('beep', !!r.beep || r.game === 'lastpod');
+  $('runBar').classList.remove('half', 'last');
   if (r.game === 'territory') {
     $('runBar').classList.remove('reached');
     $('runHits').innerHTML = versus(r.red, r.blue);
@@ -390,6 +393,9 @@ function tickTimer() {
     const left = Math.max(0, st.run.shuttleLeftMs - (performance.now() - rxAt));
     const dur = st.run.shuttleMs || 1;
     $('runBar').style.width = (100 * (1 - left / dur)).toFixed(1) + '%';
+    // Same colours as the pod: amber from half time, red for the last quarter.
+    $('runBar').classList.toggle('half', left * 2 <= dur && left * 4 > dur);
+    $('runBar').classList.toggle('last', left * 4 <= dur);
     const el = $('beepLeft');
     if (el) el.textContent = (left / 1000).toFixed(1);
     return;

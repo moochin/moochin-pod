@@ -46,7 +46,8 @@ inline DrillConfig leftRight(uint32_t durationMs, uint8_t leftMask) {
 }
 
 // Beep test: two pods 20 m apart. At each beep the pod to run to lights;
-// it gets faster every level. taps = true: tap the lit pod to count each
+// it gets faster every level. The pod goes blue, amber (half time), then
+// flashes red (last quarter). taps = true: tap the lit pod to count each
 // shuttle, two late in a row ends it. taps = false: group mode, no taps,
 // press Stop when done. Score = shuttles completed (shown as level.shuttle).
 inline DrillConfig beepTest(bool taps) {
@@ -128,7 +129,7 @@ inline const char* howTo(uint8_t i, uint8_t line) {
       {"Pods light in order:", "1, 2, 3 and so on.", "Hit each one and", "move to the next."},
       {"Two pods light up.", "Hit the green one.", "Red is a trap, so", "leave it alone."},
       {"Two pods light up.", "Blue: hit the left.", "Yellow: hit the right.", "Set sides in the menu."},
-      {"Put 2 pods 20 m apart.", "Run to the lit pod", "before the beep.", "It keeps speeding up."},
+      {"Put 2 pods 20 m apart.", "Beat the beep to the", "lit pod. Amber: half", "time. Red: hurry up!"},
       {"Red v blue. Tap a pod", "to steal it. You score", "every second for", "each pod you hold."},
       {"All pods start lit.", "Tap the flashing one", "in time or it goes out.", "It keeps speeding up."},
   };
